@@ -177,6 +177,27 @@
 .introduce {
   gap: 1.9rem;
 }
+/* Keep the face in view while scrolling longer lists of options. */
+@media (max-width: 540px) and (min-height: 30rem) {
+  .sheet.portrait-editor {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: min(100%, 56rem);
+  }
+  .portrait-editor .cr-av-studio {
+    height: 100%;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .portrait-editor .cr-tabs {
+    min-height: 0;
+    align-self: stretch;
+  }
+  .portrait-editor .cr-av-studio .cr-tab-panel:not([hidden]) {
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: 0.2rem;
+  }
+}
 .setup.pin-page {
   --pad: clamp(3.6rem, 9.25svh, 5rem);
   width: min(100%, 20rem);

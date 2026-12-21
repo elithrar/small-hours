@@ -183,14 +183,19 @@ describe("Households", () => {
     expect((await a.write(draft)).status).toBe(401);
   });
   it("round-trips Crayons portraits and refuses invalid or extra traits", async () => {
-    expectTypeOf<Avatar>().toEqualTypeOf<AvatarDesign>();
+    expectTypeOf<Avatar>().branded.toEqualTypeOf<AvatarDesign>();
     const a = await owner();
     await a.write(event());
     const before = await a.log();
     expect(before.me.avatar).toEqual(portrait);
     const after = {
       ...portrait,
-      hair: "locs",
+      face: "broad",
+      hair: "sideBraid",
+      beard: "chops",
+      brows: "arched",
+      mouth: "braces",
+      shirt: "bowTie",
       hairColor: "purple",
       glasses: "round",
     } satisfies Avatar;
@@ -203,6 +208,7 @@ describe("Households", () => {
       {},
       3,
       { ...portrait, hair: "unknown" },
+      { ...portrait, brows: "unknown" },
       { ...portrait, background: "url(x)" },
       { ...portrait, src: "https://example.test" },
     ]) {

@@ -187,6 +187,7 @@ test("customizing a Crayons portrait is optional, reversible and persistent", as
   context,
   baseURL,
 }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
   const slug = await create(context, baseURL!);
   await page.goto("/");
   const open = () => button(page, /Household and profile, Matt/).click();
@@ -196,7 +197,7 @@ test("customizing a Crayons portrait is optional, reversible and persistent", as
   const picker = page.getByRole("dialog", { name: "Your portrait", exact: true });
   const chooseHair = async () => {
     await picker.getByRole("tab", { name: "Hair" }).click();
-    await picker.getByRole("radio", { name: "Curls", exact: true }).click();
+    await picker.getByRole("radio", { name: "Side braid", exact: true }).click();
     await picker.getByRole("radio", { name: "Purple", exact: true }).click();
   };
   await chooseHair();
@@ -205,6 +206,13 @@ test("customizing a Crayons portrait is optional, reversible and persistent", as
   await picker.getByRole("tab", { name: "Hair" }).click();
   await expect(picker.getByRole("radio", { name: "Quiff" })).toBeChecked();
   await chooseHair();
+  await picker.getByRole("radio", { name: "Pointed beard" }).click();
+  await expect(picker.getByRole("img", { name: "Avatar preview" })).toBeInViewport({ ratio: 0.95 });
+  await picker.getByRole("tab", { name: "Features" }).click();
+  await expect(picker.getByRole("radio", { name: "Natural", exact: true })).toBeChecked();
+  await picker.getByRole("radio", { name: "One raised" }).click();
+  await picker.getByRole("tab", { name: "Extras" }).click();
+  await picker.getByRole("radio", { name: "Bow tie" }).click();
   await expect(picker.getByRole("img", { name: "Avatar preview" })).toBeVisible();
   await audit(page);
   await button(page, "Use portrait").click();
@@ -215,13 +223,26 @@ test("customizing a Crayons portrait is optional, reversible and persistent", as
   await button(page, "Edit profile").click();
   await button(page, "Customize").click();
   await picker.getByRole("tab", { name: "Hair" }).click();
-  await expect(picker.getByRole("radio", { name: "Curls" })).toBeChecked();
+  await expect(picker.getByRole("radio", { name: "Side braid" })).toBeChecked();
   await expect(picker.getByRole("radio", { name: "Purple" })).toBeChecked();
+  await picker.getByRole("tab", { name: "Features" }).click();
+  await expect(picker.getByRole("radio", { name: "One raised" })).toBeChecked();
+  await picker.getByRole("tab", { name: "Extras" }).click();
+  await expect(picker.getByRole("radio", { name: "Bow tie" })).toBeChecked();
   const res = await context.request.get(baseURL + "/api/h/" + slug);
   const state = parse(stateSchema, await res.json());
   expect(state).toMatchObject({
     state: "ready",
-    me: { avatar: { ...portrait, hair: "curls", hairColor: "purple" } },
+    me: {
+      avatar: {
+        ...portrait,
+        hair: "sideBraid",
+        beard: "pointed",
+        hairColor: "purple",
+        brows: "raised",
+        shirt: "bowTie",
+      },
+    },
   });
 });
 
