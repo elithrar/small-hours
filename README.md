@@ -1,6 +1,10 @@
 # [Small Hours](https://smallhours.questionable.services/)
 
-I built Small Hours so my wife & I could keep track of when we last fed or changed the baby. At 3am I want to tap a couple of buttons on my phone and go back to bed. In the morning she can see what I did. So can I, which is probably just as useful.
+Small Hours was built to help you keep track of when the baby was last fed or changed, and to make it easy to mash a couple of buttons at 3am when you’re barely awake.
+
+I built it to be super simple to use so that a grandparent, a nanny or an aunt can join your household without having to learn some weird bespoke software.
+
+You can use the [hosted service](https://smallhours.questionable.services/), which is free of charge and comes with a warranty worth about that much. Or you’re welcome to [fork and self-host it](#run-your-own).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/elithrar/small-hours)
 
