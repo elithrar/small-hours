@@ -1,6 +1,6 @@
 # [Small Hours](https://smallhours.questionable.services/)
 
-Who fed the baby last, and how long ago was it? Small Hours gives everyone looking after a newborn the same answer, even at 3 a.m.
+I built Small Hours so my wife & I could keep track of when we last fed or changed the baby. At 3am I want to tap a couple of buttons on my phone and go back to bed. In the morning she can see what I did. So can I, which is probably just as useful.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/elithrar/small-hours)
 
