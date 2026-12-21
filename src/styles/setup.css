@@ -141,7 +141,38 @@
   border-radius: 50%;
 }
 .portraits .portrait {
-  width: clamp(6.5rem, 30vw, 8rem);
+  width: clamp(7rem, 34vw, 9.25rem);
+}
+.portrait-actions {
+  display: grid;
+  gap: 0.8rem;
+}
+.portrait-actions .cr-button {
+  padding-inline: 0.7em;
+  min-height: 2.75rem;
+  font-size: 1.12rem;
+}
+.portrait-editor .cr-av-downloads {
+  display: none;
+}
+.portrait-editor .cr-av-studio {
+  gap: 0.8rem;
+}
+.portrait-editor .cr-av-preview {
+  max-inline-size: clamp(6.6rem, 19dvh, 10rem);
+  grid-row: 1;
+}
+.portrait-editor .cr-av-actions {
+  align-self: center;
+  row-gap: 0.68rem;
+}
+.portrait-editor .save-actions .cr-button {
+  width: 100%;
+}
+.portrait-editor .cr-av-drawing {
+  max-width: 21rem;
+  width: 100%;
+  margin-inline: auto;
 }
 .introduce {
   gap: 1.9rem;

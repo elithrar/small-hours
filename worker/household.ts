@@ -1,4 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
+import { parse } from "valibot";
+import { avatarSchema } from "../shared/avatar";
 import { clockAt, shift } from "../shared/date";
 import type { Draft, Edit, Entry, Logbook, Profile, Removal } from "../shared/model";
 import { DAY_MS, pinHash, PROFILE_MINUTES, SESSION_DAYS } from "./auth";
@@ -7,9 +9,16 @@ import { json, locked, problem } from "./http";
 type Settings = { zone: string; salt: Uint8Array<ArrayBuffer>; hash: ArrayBuffer };
 type Session = { member: string | null; expires: number };
 
+type Stored<T> = Omit<T, "avatar"> & { avatar: string };
+
+function withPortrait<T extends { avatar: string }>(row: T) {
+  const { avatar, ...rest } = row;
+  return { ...rest, avatar: parse(avatarSchema, JSON.parse(avatar)) };
+}
+
 const schema = `
   CREATE TABLE IF NOT EXISTS members (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar INTEGER NOT NULL
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS sessions (
     key TEXT PRIMARY KEY, member TEXT REFERENCES members(id), expires INTEGER NOT NULL
@@ -95,7 +104,7 @@ export class Household extends DurableObject<Env> {
       "INSERT INTO members (id, name, avatar) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar",
       member,
       profile.name,
-      profile.avatar,
+      JSON.stringify(profile.avatar),
     );
     this.renew(key, member);
     if (session.member) this.notify();
@@ -115,17 +124,20 @@ export class Household extends DurableObject<Env> {
     const { zone } = settings;
     const today = clockAt(Date.now(), zone).day;
     const end = requested && requested < today ? requested : today;
-    const me = this.sql
-      .exec<Logbook["me"]>("SELECT * FROM members WHERE id = ?", session.member)
-      .one();
+    const me = withPortrait(
+      this.sql
+        .exec<Stored<Logbook["me"]>>("SELECT * FROM members WHERE id = ?", session.member)
+        .one(),
+    );
     const entries = this.sql
-      .exec<Entry>(
+      .exec<Stored<Entry>>(
         `SELECT e.*, m.name, m.avatar FROM entries AS e JOIN members AS m ON e.author = m.id
         WHERE e.day BETWEEN ? AND ? ORDER BY e.at DESC, e.rowid DESC`,
         shift(end, -6),
         end,
       )
-      .toArray();
+      .toArray()
+      .map(withPortrait);
     const latest = this.sql
       .exec<Pick<Logbook, "lastFeed" | "lastChange">>(
         `SELECT (SELECT MAX(at) FROM entries WHERE feed IS NOT NULL) AS lastFeed,

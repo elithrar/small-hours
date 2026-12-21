@@ -1,4 +1,5 @@
-import { Icon, Sticker } from "crayons.css";
+import type { Avatar } from "../../shared/avatar";
+import { AvatarPortrait, Icon, Sticker } from "crayons.css";
 import dawn from "../art/dawn.webp";
 import cloud from "../art/cloud.webp";
 import wordmark from "../art/wordmark.webp";
@@ -55,15 +56,6 @@ export function Sky() {
   );
 }
 
-export function Portrait({ avatar }: { avatar: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="portrait"
-      style={{
-        backgroundPositionX: (avatar % 6) * 20 + "%",
-        backgroundPositionY: (Math.floor(avatar / 6) * 100) / 3 + "%",
-      }}
-    />
-  );
+export function Portrait({ avatar }: { avatar: Avatar }) {
+  return <AvatarPortrait alt="" className="portrait" value={avatar} draggable={false} />;
 }

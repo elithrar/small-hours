@@ -6,7 +6,7 @@ Who fed the baby last, and how long ago was it? Small Hours gives everyone looki
 
 ## Give it a try
 
-1. [Create a household](https://smallhours.questionable.services/), confirm a 4–6 digit PIN and pick a name and a face.
+1. [Create a household](https://smallhours.questionable.services/), confirm a 4–6 digit PIN and enter your name. Keep the face you get or tap **Customize** to draw your own.
 2. Tap **Feed**, then **Done**. Changed a diaper too? Tap **Feed**, **Change**, **Done**. The clock starts at the time you tapped the first drawing. Everything else is optional.
 3. Tap your face to copy the household link. Share the PIN separately. Anyone with both can join, pick a name and see the log.
 

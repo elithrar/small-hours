@@ -55,9 +55,7 @@ button {
 }
 .portrait {
   display: block;
-  background-image: url("../art/avatars.webp");
-  background-repeat: no-repeat;
-  background-size: 600% 400%;
+  height: auto;
   width: 2.4rem;
   aspect-ratio: 1;
   flex-shrink: 0;

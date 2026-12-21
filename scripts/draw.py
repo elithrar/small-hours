@@ -195,73 +195,7 @@ def stickers():
     save(p,"note",1.65)
 
 
-def portraits():
-    # Compose faces on a contact sheet. Store only the chosen cell number.
-    skins = ["#ffddbb","#f6bd86","#cf875b","#965339","#753e34"]
-    colors = ["#272030","#84442b","#f7b73c","#cc502b","#bab7bf","#693e94"]
-    shirts = [SKY,YELLOW,PINK,TEAL,VIOLET,ORANGE]
-    styles = [
-        # complexion, hair color, cut, glasses, beard
-        (1,1,0,0,1),(3,0,2,0,0),(0,2,1,0,0),(2,0,3,1,0),(1,0,4,0,0),(4,0,0,0,0),
-        (0,3,2,0,0),(2,1,1,0,1),(3,0,5,0,1),(0,0,3,0,0),(1,4,4,1,0),(2,5,2,0,0),
-        (3,0,1,1,0),(1,1,3,0,0),(0,4,0,0,1),(1,2,0,1,0),(4,0,4,0,0),(2,0,5,0,0),
-        (2,0,2,0,0),(0,1,5,1,1),(4,0,1,1,1),(1,3,4,1,0),(2,4,3,0,0),(0,5,0,0,0),
-    ]
-    fringes=[
-        "M21 50 Q11 26 26 24 Q19 11 41 15 Q52 5 71 13 Q90 8 87 23 Q99 28 90 50 L81 46 L78 32 Q61 43 33 34 L30 47 Z",
-        "M21 48 C6 13 43 19 45 7 Q49 8 52 13 Q69 4 74 13 Q98 21 90 50 L80 37 L69 30 Q56 42 31 36 L27 48 Z",
-        "M20 50 Q5 36 21 29 Q19 12 37 17 Q41 2 56 13 Q70 1 77 17 Q95 10 95 33 Q104 42 88 49 L77 33 Q70 42 60 33 Q47 45 39 34 Z",
-        "M19 48 C10 15 47 4 62 14 Q97 10 92 49 Q72 44 65 28 Q42 50 19 48 Z",
-    ]
-    atlas=Pad(6*112,4*112,121,3)
-    for i,(tone,shade,cut,glasses,beard) in enumerate(styles):
-        p=Pad(112,112,10+i*13,3)
-        skin=skins[tone]
-        hair=colors[shade]
-        if cut in (2,3,4):
-            p.obj("M16 49 Q12 16 51 15 Q99 12 95 52 L101 80 Q100 94 56 95 Q13 98 10 80 Z",
-                  hair,4,INK,gr=.72)
-        if cut==4:
-            p.obj(ellipse(79,20,17),hair,4,INK,gr=.68)
-        if cut==2:
-            for j in range(8):
-                a=radians(151+34*j)
-                p.obj(ellipse(55+36*cos(a),53+32*sin(a),15+(j%2)*2),hair,3.5,INK,gr=.7)
-        p.obj("M22 99 Q24 81 49 80 L63 80 Q88 81 91 99 Q60 116 22 99 Z", shirts[i%6],4,INK)
-        p.obj(ellipse(56,83,12,10),skin,3,INK,gr=.48)
-        for x in (22,90):
-            p.obj(ellipse(x,58,9,10),skin,3.7,INK,gr=.6)
-        face="M23 49 C23 24 37 17 57 17 C82 17 91 32 89 56 Q88 87 56 87 C32 87 22 70 23 49 Z"
-        p.base(face,skin)
-        p.fill(face,"#ffe1af",a=.19,gr=1.25)
-        p.outline(face,INK,4,j=.45)
-        if beard:
-            p.obj("M25 56 Q28 70 42 68 Q57 62 71 68 Q86 69 87 55 C90 96 20 102 25 56 Z",
-                  hair,3.3,INK,gr=.74)
-        for x in (41,71):
-            if not beard:
-                p.fill(ellipse(x+(5 if x>50 else -5),65,6,4),PINK,a=.66)
-            p.base(ellipse(x,55,2.8,4.7),INK)
-            p.base(ellipse(x+.7,53,.8,1),WHITE)
-            if glasses:
-                p.outline(ellipse(x,55,12,10),INK,3.1,j=.17)
-            elif cut==5:
-                p.outline([[x-5,46],[x+4,45]],hair,2.8,j=.24)
-        if glasses:
-            p.outline("M53 54 Q56 52 59 54",INK,2.9,j=.12)
-        smile=WHITE if (beard and shade!=4) or (tone>=3 and not beard) else INK
-        p.outline("M49 69 Q54 76 63 69",smile,3.2,j=.21)
-        if cut<5:
-            p.obj(fringes[min(cut,3)],hair,4,INK,gr=.72)
-            p.outline("M32 28 Q36 22 43 22",WHITE,2.5,a=.44)
-        else:
-            p.outline("M36 32 Q40 26 48 26",WHITE,3.7,a=.76)
-        x,y=i%6*p.W,i//6*p.H
-        atlas.img[y:y+p.H,x:x+p.W]=p.img
-    save(atlas,"avatars",1)
-
-
 if __name__ == "__main__":
-    for draw in (portraits, stickers, logo, cloud, wordmark):
+    for draw in (stickers, logo, cloud, wordmark):
         if len(sys.argv) == 1 or draw.__name__ in sys.argv:
             draw()

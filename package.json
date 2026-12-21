@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@internationalized/date": "3.12.4",
-    "crayons.css": "https://codeload.github.com/elithrar/crayons.css/tar.gz/ac0e6665003d913f430d5c942cf655860d67066d",
+    "crayons.css": "https://codeload.github.com/elithrar/crayons.css/tar.gz/35cdfaeda001cf9473787bcb10bd1f3a5cc5e6a2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "valibot": "1.6.0"

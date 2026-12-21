@@ -1,8 +1,8 @@
-import { Button, Field, Icon, IconButton, Input } from "crayons.css";
+import { Button, Field, Icon, Input } from "crayons.css";
 import { useState } from "react";
-import { AVATARS, NAME_LIMIT, type Profile } from "../../shared/model";
+import { NAME_LIMIT, type Profile } from "../../shared/model";
 import { profile, reason } from "../api";
-import { Portrait } from "./Art";
+import { newPortrait, PortraitPicker } from "./PortraitPicker";
 import { ErrorMessage } from "./Feedback";
 
 type Props = {
@@ -12,9 +12,7 @@ type Props = {
 };
 
 export function ProfileForm({ slug, initial, done }: Props) {
-  const [avatar, setAvatar] = useState(
-    () => initial?.avatar ?? Math.floor(Math.random() * AVATARS),
-  );
+  const [avatar, setAvatar] = useState(() => initial?.avatar ?? newPortrait());
   const [name, setName] = useState(initial?.name ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,33 +37,7 @@ export function ProfileForm({ slug, initial, done }: Props) {
         void submit();
       }}
     >
-      <div className="portraits" role="group" aria-label="Choose a portrait">
-        <IconButton
-          icon="chevron-left"
-          aria-label="Previous portrait"
-          variant="outline"
-          onClick={() => setAvatar((avatar + AVATARS - 1) % AVATARS)}
-        />
-        <Button
-          variant="ghost"
-          className="face-button"
-          onClick={() =>
-            setAvatar((avatar + 1 + Math.floor(Math.random() * (AVATARS - 1))) % AVATARS)
-          }
-          aria-label="Shuffle portrait"
-        >
-          <Portrait avatar={avatar} />
-        </Button>
-        <IconButton
-          icon="chevron-right"
-          aria-label="Next portrait"
-          variant="outline"
-          onClick={() => setAvatar((avatar + 1) % AVATARS)}
-        />
-        <span className="cr-sr-only" role="status">
-          Portrait {avatar + 1} of {AVATARS}
-        </span>
-      </div>
+      <PortraitPicker value={avatar} change={setAvatar} disabled={busy} />
       <Field label="Your name" color="blue">
         <Input
           type="text"

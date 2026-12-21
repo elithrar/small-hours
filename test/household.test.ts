@@ -1,6 +1,9 @@
 import { exports } from "cloudflare:workers";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { portrait } from "./portrait";
+import type { AvatarDesign } from "crayons.css";
+import type { Avatar } from "../shared/avatar";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { parse } from "valibot";
 import { authSchema, stateSchema, type Draft, type Logbook } from "../shared/model";
 import { clockAt, shift } from "../shared/date";
@@ -55,7 +58,7 @@ class Browser {
     return this.request(this.path + "/unlock", "POST", { pin: code });
   }
 
-  async profile(name: string, avatar = 3) {
+  async profile(name: string, avatar = portrait) {
     const res = await this.request(this.path + "/profile", "PUT", { name, avatar });
     expect(res.status, await res.clone().text()).toBe(204);
     return res;
@@ -166,9 +169,9 @@ describe("Households", () => {
     ])
       expect((await a.write(body)).status).toBe(400);
     expect((await a.request(a.path + "?end=2026-02-30")).status).toBe(400);
-    expect((await a.request(a.path + "/profile", "PUT", { name: " ", avatar: 0 })).status).toBe(
-      400,
-    );
+    expect(
+      (await a.request(a.path + "/profile", "PUT", { name: " ", avatar: portrait })).status,
+    ).toBe(400);
     expect((await a.request(a.path + "/profile", "PUT", { name: "Nina", avatar: -1 })).status).toBe(
       400,
     );
@@ -178,6 +181,36 @@ describe("Households", () => {
     });
     expect((await a.request(a.path)).status).toBe(401);
     expect((await a.write(draft)).status).toBe(401);
+  });
+  it("round-trips Crayons portraits and refuses invalid or extra traits", async () => {
+    expectTypeOf<Avatar>().toEqualTypeOf<AvatarDesign>();
+    const a = await owner();
+    await a.write(event());
+    const before = await a.log();
+    expect(before.me.avatar).toEqual(portrait);
+    const after = {
+      ...portrait,
+      hair: "locs",
+      hairColor: "purple",
+      glasses: "round",
+    } satisfies Avatar;
+    await a.profile("Matt", after);
+    await evictDurableObject(exports.Household.getByName(a.slug));
+    const log = await a.log();
+    expect(log.me.avatar).toEqual(after);
+    expect(log.entries[0]?.avatar).toEqual(after);
+    for (const avatar of [
+      {},
+      3,
+      { ...portrait, hair: "unknown" },
+      { ...portrait, background: "url(x)" },
+      { ...portrait, src: "https://example.test" },
+    ]) {
+      expect((await a.request(a.path + "/profile", "PUT", { name: "Nina", avatar })).status).toBe(
+        400,
+      );
+    }
+    expect((await a.log()).me).toEqual(log.me);
   });
   it("keeps the log private until PIN and profile, with separate durable sessions", async () => {
     const a = new Browser();

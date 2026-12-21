@@ -1,4 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import { portrait } from "./portrait";
 import { AxeBuilder } from "@axe-core/playwright";
 import { parse } from "valibot";
 import { authSchema, stateSchema } from "../shared/model";
@@ -29,7 +30,7 @@ async function create(context: BrowserContext, base: string) {
   const { slug } = parse(authSchema, await response.json());
   const profile = await context.request.put(base + "/api/h/" + slug + "/profile", {
     headers,
-    data: { name: "Matt", avatar: 0 },
+    data: { name: "Matt", avatar: portrait },
   });
   expect(profile.status()).toBe(204);
   return slug;
@@ -60,7 +61,7 @@ test("a new household, invite, live combined log and author-only edits", async (
   await expect(page.getByRole("alert")).toContainText("don’t match");
   await keypad(page);
   await button(page, "Create household").click();
-  await button(page, "Next portrait").click();
+  await button(page, "Shuffle").click();
   await name(page, "Matt");
   const url = page.url();
   expect(url).toMatch(/\/h\/[a-z]+-[a-z]+-[a-z]+$/);
@@ -132,6 +133,49 @@ test("a new household, invite, live combined log and author-only edits", async (
   } finally {
     await other.close();
   }
+});
+
+test("customizing a Crayons portrait is optional, reversible and persistent", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  await page.goto("/");
+  const open = () => button(page, /Household and profile, Matt/).click();
+  await open();
+  await button(page, "Edit profile").click();
+  await button(page, "Customize").click();
+  const picker = page.getByRole("dialog", { name: "Your portrait", exact: true });
+  const chooseHair = async () => {
+    await picker.getByRole("tab", { name: "Hair" }).click();
+    await picker.getByRole("radio", { name: "Curls", exact: true }).click();
+    await picker.getByRole("radio", { name: "Purple", exact: true }).click();
+  };
+  await chooseHair();
+  await picker.getByRole("button", { name: "Close", exact: true }).click();
+  await button(page, "Customize").click();
+  await picker.getByRole("tab", { name: "Hair" }).click();
+  await expect(picker.getByRole("radio", { name: "Quiff" })).toBeChecked();
+  await chooseHair();
+  await expect(picker.getByRole("img", { name: "Avatar preview" })).toBeVisible();
+  await audit(page);
+  await button(page, "Use portrait").click();
+  await button(page, "Save").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await open();
+  await button(page, "Edit profile").click();
+  await button(page, "Customize").click();
+  await picker.getByRole("tab", { name: "Hair" }).click();
+  await expect(picker.getByRole("radio", { name: "Curls" })).toBeChecked();
+  await expect(picker.getByRole("radio", { name: "Purple" })).toBeChecked();
+  const res = await context.request.get(baseURL + "/api/h/" + slug);
+  const state = parse(stateSchema, await res.json());
+  expect(state).toMatchObject({
+    state: "ready",
+    me: { avatar: { ...portrait, hair: "curls", hairColor: "purple" } },
+  });
 });
 
 test("a past entry, time wheels and weekly drill-down", async ({ page, context, baseURL }) => {

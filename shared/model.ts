@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { isDay, validZone } from "./date";
+import { avatarSchema } from "./avatar";
 
-export const AVATARS = 24;
 export const NOTE_LIMIT = 1000;
 export const NAME_LIMIT = 32;
 
@@ -20,7 +20,7 @@ export const profileSchema = v.strictObject({
     v.maxLength(NAME_LIMIT),
     v.regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u),
   ),
-  avatar: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(AVATARS - 1)),
+  avatar: avatarSchema,
 });
 export const createSchema = v.pipe(
   v.strictObject({ pin: pinSchema, confirm: pinSchema, zone: zoneSchema }),
