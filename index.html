@@ -21,10 +21,23 @@
       html {
         background: #fffaf0;
       }
+      .opening {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+      }
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <img
+        class="opening"
+        src="/src/art/dawn.webp"
+        width="112"
+        height="112"
+        alt="Opening Small Hours"
+      />
+    </div>
     <noscript>Small Hours needs JavaScript to keep your household in sync.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

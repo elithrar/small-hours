@@ -210,6 +210,101 @@ test("a past entry, time wheels and weekly drill-down", async ({ page, context, 
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
 });
 
+test("the calendar can backdate an entry and reset to its original day", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await create(context, baseURL!);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  await button(page, "Feed").click();
+  const trigger = button(page, /^Date /);
+  const original = await trigger.innerText();
+  const yesterday = async () => {
+    await trigger.click();
+    await expect(button(page, "Reset date")).toBeInViewport();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expect(trigger).not.toHaveText(original);
+  };
+  await yesterday();
+  await trigger.click();
+  await audit(page);
+  await button(page, "Reset date").click();
+  await expect(trigger).toHaveText(original);
+  await yesterday();
+  await button(page, "Done").click();
+  await expect(page.getByRole("heading", { name: "Yesterday" })).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await button(page, "Next day").click();
+  await expect(page.getByText("Nothing logged yet")).toBeVisible();
+});
+
+test("dismissing the keyboard restores the page behind the sheet", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  for (let i = 0; i < 7; i++) {
+    const res = await context.request.post(baseURL + "/api/h/" + slug + "/entries", {
+      headers: { Origin: baseURL! },
+      data: {
+        id: crypto.randomUUID(),
+        at: Date.now(),
+        feed: "feed",
+        change: null,
+        note: "Example",
+      },
+    });
+    expect(res.status()).toBe(204);
+  }
+  await page.setViewportSize({ width: 390, height: 710 });
+  await page.goto("/");
+  await button(page, "Feed").click();
+  await page.getByRole("textbox").fill("Ready for bed");
+  // WebKit can move the document behind a modal as a keyboard opens.
+  await page.evaluate(() => window.scrollTo(0, 192));
+  await button(page, "Done").click();
+  await expect(page.getByText("Ready for bed")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.evaluate(() => window.scrollTo(0, 215));
+  const edit = button(page, /Edit Feed/).nth(2);
+  await expect(edit).toBeInViewport();
+  const start = await page.evaluate(() => window.scrollY);
+  await edit.click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await button(page, "Close").click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(start);
+});
+
+test("scrolling multiple time wheels in one frame keeps the displayed time", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await create(context, baseURL!);
+  await page.goto("/");
+  await button(page, "Previous day").click();
+  await expect(page.getByRole("heading", { name: "Yesterday" })).toBeVisible();
+  await button(page, "Change").click();
+  const columns = page.getByRole("spinbutton");
+  for (const col of await columns.all()) await col.press("Home");
+  await columns.evaluateAll((nodes) => {
+    nodes.forEach((node, i) => {
+      const height = node.firstElementChild!.getBoundingClientRect().height;
+      node.scrollTop = height * [14, 87, 1][i]!;
+    });
+  });
+  await expect(columns.nth(0)).toHaveAttribute("aria-valuetext", "3");
+  await expect(columns.nth(1)).toHaveAttribute("aria-valuetext", "27");
+  await expect(columns.nth(2)).toHaveAttribute("aria-valuetext", "pm");
+  await button(page, "Done").click();
+  await expect(page.getByRole("listitem")).toContainText("3:27 pm");
+});
+
 test("cookie-only home screen launch and a dropped save acknowledgement", async ({
   page,
   context,
@@ -282,6 +377,58 @@ test("compact layout, accessible forms and no horizontal overflow", async ({
   await page.getByRole("radio", { name: "Week" }).click();
   await fits();
   await audit(page);
+});
+
+test("Home Screen metadata and device-specific launch artwork", async ({ browser, baseURL }) => {
+  const screen = { width: 402, height: 874 };
+  const device = await browser.newContext({
+    baseURL,
+    screen,
+    viewport: screen,
+    deviceScaleFactor: 3,
+  });
+  try {
+    const page = await device.newPage();
+    await page.goto("/");
+    await button(page, "Create a household").waitFor();
+    await expect(page.locator("meta[name=apple-mobile-web-app-capable]")).toHaveAttribute(
+      "content",
+      "yes",
+    );
+    await expect(page.locator("meta[name=apple-mobile-web-app-title]")).toHaveAttribute(
+      "content",
+      "Small Hours",
+    );
+    const manifest = await page.request.get("/manifest.webmanifest");
+    expect(await manifest.json()).toMatchObject({
+      name: "Small Hours",
+      display: "standalone",
+      id: "/",
+      scope: "/",
+      start_url: "/",
+    });
+    const asset = await page.evaluate(async () => {
+      const icons = document.querySelectorAll<HTMLLinkElement>(
+        'link[rel="apple-touch-startup-image"]',
+      );
+      const matches = [...icons].filter((link) => matchMedia(link.media).matches);
+      const icon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')!;
+      return Promise.all(
+        [icon, ...matches].map(async ({ href }) => {
+          const img = new Image();
+          img.src = href;
+          await img.decode();
+          return [new URL(href).pathname, img.naturalWidth, img.naturalHeight];
+        }),
+      );
+    });
+    expect(asset).toEqual([
+      ["/apple-touch-icon.png", 180, 180],
+      ["/launch/1206x2622.png", 1206, 2622],
+    ]);
+  } finally {
+    await device.close();
+  }
 });
 
 test("only the app shell survives a cold launch offline, then sync resumes", async ({

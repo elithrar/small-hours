@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
+import { appleLaunchScreens } from "./vite.launch.ts";
 import { defineConfig, type Plugin } from "vite";
 
 function offlineShell(): Plugin {
@@ -33,4 +34,6 @@ function offlineShell(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [react(), cloudflare(), offlineShell()] });
+export default defineConfig({
+  plugins: [react(), cloudflare(), appleLaunchScreens(), offlineShell()],
+});

@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@internationalized/date": "3.12.4",
-    "crayons.css": "https://codeload.github.com/elithrar/crayons.css/tar.gz/35cdfaeda001cf9473787bcb10bd1f3a5cc5e6a2",
+    "crayons.css": "https://codeload.github.com/elithrar/crayons.css/tar.gz/abb0b915e262b9ae9dc6368d753e115123a569c4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "valibot": "1.6.0"
@@ -37,6 +37,7 @@
     "cf": "1.2.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
+    "sharp": "0.35.5",
     "typescript": "7.1.2",
     "vite": "8.4.5",
     "vitest": "5.1.2"

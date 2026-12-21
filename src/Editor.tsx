@@ -30,10 +30,11 @@ export function Editor({ slug, log, target, close, done }: Props) {
   const { zone } = log;
   const [id] = useState(() => existing?.id ?? crypto.randomUUID());
   const [at] = useState(() => existing?.at ?? Date.now());
-  const [clock, setClock] = useState(() => ({
+  const [initialTime] = useState(() => ({
     ...clockAt(at, zone),
     day: existing?.day ?? (log.end === log.today ? clockAt(at, zone).day : log.end),
   }));
+  const [clock, setClock] = useState(initialTime);
   const [feeding, setFeeding] = useState(existing ? !!existing.feed : target === "feed");
   const [changing, setChanging] = useState(existing ? !!existing.change : target === "change");
   const [breast, setBreast] = useState(existing?.feed === "breast" || existing?.feed === "both");
@@ -147,9 +148,10 @@ export function Editor({ slug, log, target, close, done }: Props) {
             max={clockAt(Date.now(), zone).day}
             color="blue"
             value={clock.day}
-            onValueChange={(day) => {
-              if (day) setClock({ ...clock, day });
-            }}
+            labels={{ clear: "Reset date", today: isAway ? "Local today" : "Today" }}
+            onValueChange={(day) =>
+              setClock((current) => ({ ...current, day: day || initialTime.day }))
+            }
           />
           <TimeWheel clock={clock} update={setClock} />
         </div>

@@ -124,6 +124,30 @@
   gap: 0.34rem;
   justify-content: center;
 }
+/* On short screens an anchored month is taller than the space on either
+   side of the date. Center the full picker over the sheet in that case. */
+@media (max-height: 51rem) {
+  .cr-positioner:has(.cr-calendar) {
+    position: fixed !important;
+    inset: 0 !important;
+    transform: none !important;
+    margin: auto;
+    width: max-content;
+    height: max-content;
+  }
+  .cr-popover.cr-calendar {
+    max-block-size: calc(100dvh - 1.5rem);
+    transform-origin: center;
+    box-shadow:
+      0.21rem 0.28rem 0 var(--cr-ink),
+      0 0 0 100vmax rgb(36 38 57 / 24%);
+  }
+}
+@media (max-height: 26rem) {
+  .cr-calendar .cr-day {
+    min-block-size: clamp(1.65rem, (100dvh - 10rem) / 6, 2.4rem);
+  }
+}
 .time-wheel {
   --row: 2.2rem;
   display: grid;

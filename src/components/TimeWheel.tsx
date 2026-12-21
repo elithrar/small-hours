@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { two, type Clock } from "../../shared/date";
 
 const hours = Array.from({ length: 12 }, (_, i) => String(i + 1));
@@ -86,7 +86,15 @@ function Column({ label, items, index, select }: ColumnProps) {
   );
 }
 
-export function TimeWheel({ clock, update }: { clock: Clock; update: (value: Clock) => void }) {
+export function TimeWheel({
+  clock,
+  update,
+}: {
+  clock: Clock;
+  update: Dispatch<SetStateAction<Clock>>;
+}) {
+  // Two columns can scroll in one animation frame. Merge each change into
+  // the latest selection, including a simultaneous change of AM or PM.
   const hour = clock.hour % 12 || 12;
   const half = clock.hour >= 12 ? 1 : 0;
   return (
@@ -95,7 +103,12 @@ export function TimeWheel({ clock, update }: { clock: Clock; update: (value: Clo
         label="Hour"
         items={hours}
         index={hour - 1}
-        select={(i) => update({ ...clock, hour: ((i + 1) % 12) + half * 12 })}
+        select={(i) =>
+          update((current) => ({
+            ...current,
+            hour: ((i + 1) % 12) + (current.hour >= 12 ? 12 : 0),
+          }))
+        }
       />
       <span className="time-colon" aria-hidden="true">
         :
@@ -104,13 +117,13 @@ export function TimeWheel({ clock, update }: { clock: Clock; update: (value: Clo
         label="Minute"
         items={minutes}
         index={clock.minute}
-        select={(minute) => update({ ...clock, minute })}
+        select={(minute) => update((current) => ({ ...current, minute }))}
       />
       <Column
         label="AM or PM"
         items={period}
         index={half}
-        select={(i) => update({ ...clock, hour: (clock.hour % 12) + i * 12 })}
+        select={(i) => update((current) => ({ ...current, hour: (current.hour % 12) + i * 12 }))}
       />
     </div>
   );
