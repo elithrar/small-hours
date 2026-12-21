@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { portrait } from "./portrait";
 import { AxeBuilder } from "@axe-core/playwright";
@@ -22,10 +23,20 @@ async function name(page: Page, value: string) {
 
 async function create(context: BrowserContext, base: string) {
   const headers = { Origin: base };
-  const response = await context.request.post(base + "/api/households", {
-    headers,
-    data: { pin, confirm: pin, zone },
-  });
+  const provision = () =>
+    context.request.post(base + "/api/households", {
+      headers,
+      data: { pin, confirm: pin, zone },
+    });
+  // All local browsers share one IP. A fast run can create ten households
+  // in the same limit window. Honor the server's cooldown once during setup.
+  let response = await provision();
+  if (response.status() === 429) {
+    const seconds = Number(response.headers()["retry-after"]);
+    expect(seconds).toBe(10);
+    await delay(seconds * 1000);
+    response = await provision();
+  }
   expect(response.status()).toBe(200);
   const { slug } = parse(authSchema, await response.json());
   const profile = await context.request.put(base + "/api/h/" + slug + "/profile", {
