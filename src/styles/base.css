@@ -1,0 +1,88 @@
+* {
+  box-sizing: border-box;
+}
+html {
+  --cr-ink: #19213a;
+  --cr-muted: #434d69;
+  --gutter: clamp(1rem, 5vw, 2rem);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
+}
+body,
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+body {
+  background: var(--cr-paper) var(--cr-grain) center / 360px;
+}
+input,
+textarea,
+button {
+  font: inherit;
+}
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+button {
+  touch-action: manipulation;
+}
+.paper {
+  min-height: 100svh;
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) max(var(--gutter), env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(var(--gutter), env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.wordmark {
+  width: 100%;
+  height: auto;
+}
+.dawn {
+  width: 6rem;
+}
+.portrait {
+  display: block;
+  background-image: url("../art/avatars.webp");
+  background-repeat: no-repeat;
+  background-size: 600% 400%;
+  width: 2.4rem;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+}
+.cr-text.error {
+  font-size: 1.12rem;
+  color: var(--cr-danger);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.cr-button.wide {
+  width: 100%;
+}
+.cr-button:not([data-variant="ghost"]) {
+  letter-spacing: -0.015em;
+}
+.cr-button[data-size="lg"] {
+  --cr-height: 3.6rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

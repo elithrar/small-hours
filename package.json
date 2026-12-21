@@ -1,0 +1,47 @@
+{
+  "name": "small-hours",
+  "private": true,
+  "description": "A shared log for newborn feeds, diaper changes and little notes.",
+  "repository": "github:elithrar/small-hours",
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "preview": "vite preview",
+    "deploy": "cf deploy",
+    "cf-typegen": "cf workers types",
+    "typecheck": "npm run cf-typegen && tsc -b",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint --deny-warnings src worker shared test *.ts",
+    "test": "vitest run",
+    "test:browser": "npm run build && playwright test",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build && cf deploy --dry-run --prebuilt"
+  },
+  "dependencies": {
+    "@internationalized/date": "3.12.4",
+    "crayons.css": "https://codeload.github.com/elithrar/crayons.css/tar.gz/ac0e6665003d913f430d5c942cf655860d67066d",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "valibot": "1.6.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.0",
+    "@cloudflare/vite-plugin": "2.2.1",
+    "@cloudflare/vitest-plugin": "1.13.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "cf": "1.2.0",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

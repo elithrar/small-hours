@@ -1,0 +1,14 @@
+node_modules/
+.cloudflare/
+.wrangler/
+dist/
+coverage/
+.env*
+.dev.vars*
+*.local
+*.tsbuildinfo
+test-results/
+playwright-report/
+.DS_Store
+__pycache__/
+*.log

@@ -1,0 +1,270 @@
+.setup,
+.welcome {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: min(100%, 21rem);
+  gap: 1.45rem;
+  padding-block: 2rem;
+}
+.welcome {
+  width: min(100%, 36rem);
+  gap: 0;
+  padding-block: clamp(2rem, 5svh, 4rem) clamp(3rem, 8svh, 7rem);
+}
+.welcome h1 {
+  width: min(92%, 27rem);
+  margin-top: 0.4rem;
+  rotate: -2.5deg;
+}
+.welcome .tagline {
+  max-width: 23rem;
+  margin-top: 1.4rem;
+  font-size: clamp(1.35rem, 4.5vw, 1.6rem);
+  line-height: 1.22;
+  color: var(--cr-muted);
+  text-wrap: balance;
+}
+.tagline span {
+  white-space: nowrap;
+}
+.welcome-actions {
+  display: grid;
+  gap: 1.17rem;
+  margin-top: clamp(2rem, 6svh, 3.25rem);
+  width: min(92%, 20rem);
+}
+.welcome-actions .cr-button {
+  gap: 0.42em;
+}
+.welcome-actions .cr-button:first-child {
+  rotate: -0.65deg;
+}
+.welcome-actions .cr-button:last-child {
+  rotate: 0.55deg;
+}
+.sky {
+  width: min(100%, 62vh, 34rem);
+  aspect-ratio: 2.38;
+  position: relative;
+  pointer-events: none;
+}
+.sky .dawn,
+.sky .cloud,
+.sky .cr {
+  position: absolute;
+}
+.sky .dawn {
+  width: 42.5%;
+  left: 28.75%;
+  bottom: 0;
+}
+.cloud.left {
+  left: 2%;
+  width: 25%;
+  bottom: 9%;
+  rotate: -5deg;
+}
+.cloud.right {
+  right: 0;
+  width: 21%;
+  bottom: 28%;
+  rotate: 4deg;
+}
+.sky .sky-star {
+  left: 18%;
+  top: 11%;
+  font-size: clamp(2rem, 8.5vw, 3.2rem);
+  rotate: -5deg;
+}
+.sky .sky-sparkle {
+  right: 18%;
+  top: 6%;
+  font-size: clamp(1.65rem, 7vw, 2.9rem);
+  rotate: 13deg;
+}
+.sky .sky-blue {
+  right: 24%;
+  bottom: 8%;
+  font-size: clamp(1.1rem, 4.9vw, 1.9rem);
+  rotate: -11deg;
+}
+.sky .sky-dot {
+  left: 5%;
+  top: 38%;
+  font-size: clamp(1.1rem, 4.2vw, 1.7rem);
+  rotate: 8deg;
+}
+
+.setup h1.cr-heading {
+  font-size: clamp(1.85rem, 7vw, 2.4rem);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.setup-heading {
+  display: grid;
+  gap: 0.45rem;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.setup-heading .cr-text {
+  color: var(--cr-muted);
+  font-size: 1.27rem;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+.join-form,
+.profile-form {
+  display: grid;
+  width: 100%;
+  gap: 1.6rem;
+  text-align: left;
+}
+.join-form {
+  margin-top: 0.6rem;
+}
+.join-form .cr-input,
+.profile-form .cr-input {
+  font-size: 1.32rem;
+  min-height: 3.25rem;
+}
+.portraits {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1.25rem;
+}
+.face-button.cr-button[data-variant] {
+  padding: 0;
+  border-radius: 50%;
+}
+.portraits .portrait {
+  width: clamp(6.5rem, 30vw, 8rem);
+}
+.introduce {
+  gap: 1.9rem;
+}
+.setup.pin-page {
+  --pad: clamp(3.6rem, 9.25svh, 5rem);
+  width: min(100%, 20rem);
+  gap: clamp(1rem, 2.85svh, 1.65rem);
+  padding-block: 1.25rem;
+}
+.pin-page .dawn {
+  width: clamp(3.1rem, 10vh, 5.7rem);
+}
+.pin-page .setup-heading {
+  min-height: 5.5rem;
+}
+.pin-dots {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: center;
+}
+.pin-dot {
+  width: 1.13rem;
+  aspect-ratio: 1;
+  background: var(--cr-sheet);
+  border-radius: 50%;
+  border: 2px solid var(--cr-ink);
+}
+.pin-dot[data-extra="true"] {
+  border-style: dashed;
+  border-color: #606780;
+}
+.pin-dot[data-filled="true"] {
+  border: 2px solid var(--cr-ink);
+  background: var(--cr-ink) var(--cr-wax) center / 120px;
+}
+.pin-page .setup-heading .error {
+  color: var(--cr-danger);
+  font-size: 1.13rem;
+}
+.keypad {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.55rem, 1.6svh, 1rem) 0.6rem;
+  justify-items: center;
+}
+.keypad .cr-button[data-variant] {
+  width: min(100%, var(--pad));
+  height: var(--pad);
+  padding: 0;
+}
+.keypad .digit.cr-button {
+  isolation: isolate;
+  border-radius: 50%;
+  font-size: 2.2rem;
+  font-family: var(--cr-hand);
+  padding-bottom: 0.1em;
+  background-color: var(--cr-sheet);
+  transition: scale 0.075s ease-out;
+}
+.keypad .digit::before {
+  content: "";
+  position: absolute;
+  inset: -8%;
+  z-index: -1;
+  background: url("crayons.css/assets/disc.webp") center / contain no-repeat;
+}
+.keypad .digit:active:not(:disabled) {
+  scale: 0.9;
+}
+.keypad .digit:active::before {
+  background-image: url("crayons.css/assets/disc.webp");
+  background-blend-mode: multiply;
+  background-color: var(--cr-fill);
+  border-radius: 50%;
+  mask: url("crayons.css/assets/disc.webp") center/contain no-repeat;
+}
+.backspace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding-left: 0.25rem;
+  width: 1.8rem;
+  height: 1.4rem;
+  margin-left: 0.25rem;
+}
+.backspace::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2.4px solid var(--cr-ink);
+  border-left: 0;
+  border-radius: 0 0.3rem 0.3rem 0;
+}
+.backspace::after {
+  content: "";
+  position: absolute;
+  left: -0.48rem;
+  rotate: -45deg;
+  width: 0.92rem;
+  height: 0.92rem;
+  border-top: 2.4px solid var(--cr-ink);
+  border-left: 2.4px solid var(--cr-ink);
+}
+@media (max-height: 690px) {
+  .pin-page .dawn {
+    display: none;
+  }
+  .pin-page .setup-heading {
+    min-height: 4.3rem;
+  }
+  .setup.pin-page {
+    gap: 0.85rem;
+  }
+}
+@media (max-width: 360px) {
+  .welcome-actions {
+    width: 99%;
+  }
+  .welcome-actions .cr-button[data-size="lg"] {
+    font-size: 1.22rem;
+  }
+}

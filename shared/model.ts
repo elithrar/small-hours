@@ -1,0 +1,84 @@
+import * as v from "valibot";
+import { isDay, validZone } from "./date";
+
+export const AVATARS = 24;
+export const NOTE_LIMIT = 1000;
+export const NAME_LIMIT = 32;
+
+export const slugPattern = /^[a-z]{2,12}-[a-z]{2,12}-[a-z]{2,12}$/;
+export const slugSchema = v.pipe(v.string(), v.regex(slugPattern));
+export const pinSchema = v.pipe(v.string(), v.regex(/^[0-9]{4,6}$/));
+export const zoneSchema = v.pipe(v.string(), v.maxLength(64), v.check(validZone));
+export const daySchema = v.pipe(v.string(), v.check(isDay));
+export const idSchema = v.pipe(v.string(), v.uuid());
+export const revisionSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+export const profileSchema = v.strictObject({
+  name: v.pipe(
+    v.string(),
+    v.trim(),
+    v.minLength(1),
+    v.maxLength(NAME_LIMIT),
+    v.regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u),
+  ),
+  avatar: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(AVATARS - 1)),
+});
+export const createSchema = v.pipe(
+  v.strictObject({ pin: pinSchema, confirm: pinSchema, zone: zoneSchema }),
+  v.check(({ pin, confirm }) => pin === confirm),
+);
+export const unlockSchema = v.strictObject({ pin: pinSchema });
+export const authSchema = v.strictObject({ slug: slugSchema });
+
+const timestamp = v.pipe(
+  v.number(),
+  v.safeInteger(),
+  v.minValue(Date.UTC(2000, 0, 1)),
+  v.maxValue(Date.UTC(2100, 0, 1) - 1),
+);
+const eventFields = {
+  id: idSchema,
+  at: timestamp,
+  feed: v.nullable(v.picklist(["feed", "breast", "formula", "both"])),
+  change: v.nullable(v.picklist(["change", "wet", "poop", "both"])),
+  note: v.pipe(v.string(), v.trim(), v.maxLength(NOTE_LIMIT)),
+};
+const draft = v.strictObject(eventFields);
+const hasContent = (entry: Draft) => Boolean(entry.feed || entry.change || entry.note);
+export const draftSchema = v.pipe(draft, v.check(hasContent));
+export const editSchema = v.pipe(
+  v.strictObject({ ...eventFields, revision: revisionSchema }),
+  v.check((entry) => hasContent(entry)),
+);
+export const deleteSchema = v.strictObject({ id: idSchema, revision: revisionSchema });
+
+const memberSchema = v.strictObject({ ...profileSchema.entries, id: idSchema });
+const entrySchema = v.strictObject({
+  ...eventFields,
+  revision: revisionSchema,
+  day: daySchema,
+  author: idSchema,
+  ...profileSchema.entries,
+});
+
+export const stateSchema = v.variant("state", [
+  v.strictObject({ state: v.literal("profile") }),
+  v.strictObject({
+    state: v.literal("ready"),
+    me: memberSchema,
+    zone: zoneSchema,
+    today: daySchema,
+    end: daySchema,
+    entries: v.array(entrySchema),
+    lastFeed: v.nullable(timestamp),
+    lastChange: v.nullable(timestamp),
+  }),
+]);
+export const errorSchema = v.object({ error: v.string() });
+
+export type Profile = v.InferOutput<typeof profileSchema>;
+export type Draft = v.InferOutput<typeof draft>;
+export type Entry = v.InferOutput<typeof entrySchema>;
+export type HouseholdState = v.InferOutput<typeof stateSchema>;
+export type Logbook = Extract<HouseholdState, { state: "ready" }>;
+export type Edit = v.InferOutput<typeof editSchema>;
+export type Removal = v.InferOutput<typeof deleteSchema>;

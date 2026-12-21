@@ -1,0 +1,327 @@
+import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import { AxeBuilder } from "@axe-core/playwright";
+import { parse } from "valibot";
+import { authSchema, stateSchema } from "../shared/model";
+
+const pin = "0135";
+const zone = "America/New_York";
+
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: typeof name === "string" });
+
+async function keypad(page: Page, value = pin) {
+  for (const digit of value) await button(page, digit).click();
+}
+
+async function name(page: Page, value: string) {
+  await page.getByLabel("Your name").fill(value);
+  await button(page, "Done").click();
+  await expect(button(page, "Feed")).toBeVisible();
+}
+
+async function create(context: BrowserContext, base: string) {
+  const headers = { Origin: base };
+  const response = await context.request.post(base + "/api/households", {
+    headers,
+    data: { pin, confirm: pin, zone },
+  });
+  expect(response.status()).toBe(200);
+  const { slug } = parse(authSchema, await response.json());
+  const profile = await context.request.put(base + "/api/h/" + slug + "/profile", {
+    headers,
+    data: { name: "Matt", avatar: 0 },
+  });
+  expect(profile.status()).toBe(204);
+  return slug;
+}
+
+async function audit(page: Page) {
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(
+    result.violations.map((issue) => [issue.id, issue.nodes.map((node) => node.target)]),
+  ).toEqual([]);
+}
+
+test("a new household, invite, live combined log and author-only edits", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.goto("/");
+  await button(page, "Create a household").click();
+  await keypad(page, "013");
+  await expect(button(page, "Continue")).toBeDisabled();
+  await button(page, "5").click();
+  await button(page, "Continue").click();
+  await keypad(page, "9999");
+  await button(page, "Create household").click();
+  await expect(page.getByRole("alert")).toContainText("don’t match");
+  await keypad(page);
+  await button(page, "Create household").click();
+  await button(page, "Next portrait").click();
+  await name(page, "Matt");
+  const url = page.url();
+  expect(url).toMatch(/\/h\/[a-z]+-[a-z]+-[a-z]+$/);
+  await button(page, "Invite someone").click();
+  await expect(page.getByRole("dialog")).toContainText(url.split("/").at(-1)!);
+  await button(page, "Close").click();
+
+  const other = await browser.newContext({
+    baseURL,
+    viewport: { width: 375, height: 740 },
+    timezoneId: "Asia/Tokyo",
+  });
+  try {
+    const second = await other.newPage();
+    await second.goto("/");
+    await button(second, "Join a household").click();
+    await second.getByLabel("Household name or link").fill(url);
+    await button(second, "Continue").click();
+    await expect(button(second, "Feed")).toHaveCount(0);
+    await keypad(second, "0000");
+    await button(second, "Unlock").click();
+    await expect(second.getByRole("alert")).toContainText("PIN");
+    await keypad(second);
+    await button(second, "Unlock").click();
+    await name(second, "Nina");
+
+    await button(page, "Feed").click();
+    await button(page, "Change").click();
+    await button(page, "Done").click();
+    const row = second.getByRole("listitem");
+    await expect(row).toContainText("Feed + change");
+    await expect(row).toContainText("Matt");
+    await expect(button(second, /Edit Feed/)).toHaveCount(0);
+    await expect(second.locator(".tally")).toHaveText("1 feed1 change0 notes");
+    await button(page, /Edit Feed/).click();
+    await button(page, "Breast").click();
+    await button(page, "Wet").click();
+    await page.getByRole("textbox").fill("Back asleep");
+    await button(page, "Done").click();
+    await expect(row).toContainText("Breast · Wet");
+    await expect(row).toContainText("Back asleep");
+    await button(second, "Note").click();
+    await second.getByRole("textbox").fill("All tucked in");
+    await button(second, "Done").click();
+    await expect(page.getByRole("listitem").filter({ hasText: "All tucked in" })).toContainText(
+      "Nina",
+    );
+    await button(page, /Edit Feed/).click();
+    await button(page, "Delete entry").click();
+    await button(page, "Delete").click();
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("All tucked in");
+
+    await second.goto("/");
+    await expect(second).toHaveURL(url);
+    await expect(button(second, /Household and profile, Nina/)).toBeVisible();
+    await button(second, /Household and profile/).click();
+    await button(second, "Edit profile").click();
+    await second.getByLabel("Your name").fill("Dee");
+    await button(second, "Save").click();
+    await expect(page.getByRole("listitem")).toContainText("Dee");
+    await button(second, /Household and profile/).click();
+    await button(second, "Sign out").click();
+    await button(second, "Sign out").click();
+    await expect(button(second, "Join a household")).toBeVisible();
+    await second.goto(url);
+    await expect(button(second, "Unlock")).toBeVisible();
+    await expect(second.getByText("All tucked in")).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
+});
+
+test("a past entry, time wheels and weekly drill-down", async ({ page, context, baseURL }) => {
+  await create(context, baseURL!);
+  await page.goto("/");
+  await button(page, "Previous day").click();
+  await expect(page.getByRole("heading", { name: "Yesterday" })).toBeVisible();
+  await button(page, "Change").click();
+  await button(page, "Poop").click();
+  const wheel = (label: string) => page.getByRole("spinbutton", { name: label, exact: true });
+  await wheel("Hour").press("Home");
+  await wheel("Hour").press("ArrowDown");
+  await wheel("Hour").press("ArrowDown");
+  await wheel("Minute").press("Home");
+  await wheel("AM or PM").press("Home");
+  await expect(wheel("Hour")).toHaveAttribute("aria-valuetext", "3");
+  await button(page, "Done").click();
+  await expect(page.getByRole("listitem")).toContainText("3:00 am");
+  await button(page, "Next day").click();
+  await expect(page.getByText("Nothing logged yet")).toBeVisible();
+  await expect(page.locator(".relative")).toContainText("ago");
+  await page.getByRole("radio", { name: "Week" }).click();
+  await expect(page.locator(".week-row")).toHaveCount(7);
+  await expect(page.locator(".tally")).toHaveText("0 feeds1 change0 notes");
+  await button(page, "Previous week").click();
+  await expect(page.locator(".tally")).toHaveText("0 feeds0 changes0 notes");
+  await button(page, "Next week").click();
+  await expect(page.locator(".tally")).toHaveText("0 feeds1 change0 notes");
+  await page.locator(".week-row").nth(1).click();
+  await expect(page.getByRole("listitem")).toContainText("Poop");
+  await button(page, "Back to today").click();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+});
+
+test("cookie-only home screen launch and a dropped save acknowledgement", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  const standalone = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+  try {
+    await standalone.addCookies(await context.cookies());
+    await page.goto("/h/" + slug);
+    const phone = await standalone.newPage();
+    await phone.goto("/");
+    await expect(button(phone, /Household and profile, Matt/)).toBeVisible();
+    await expect(phone).toHaveURL(baseURL + "/h/" + slug);
+    await phone.route(
+      "**/entries",
+      async (route) => {
+        await route.fetch();
+        await route.abort("failed");
+      },
+      { times: 1 },
+    );
+    await button(phone, "Feed").click();
+    await button(phone, "Done").click();
+    await expect(phone.getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await button(phone, "Done").click();
+    await expect(phone.getByRole("dialog")).toHaveCount(0);
+    const response = await standalone.request.get(baseURL + "/api/h/" + slug);
+    const state = parse(stateSchema, await response.json());
+    expect(state.state === "ready" && state.entries.length).toBe(1);
+  } finally {
+    await standalone.close();
+  }
+});
+
+test("compact layout, accessible forms and no horizontal overflow", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const fits = async () => {
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  };
+  await page.goto("/");
+  await button(page, "Join a household").waitFor();
+  await fits();
+  await audit(page);
+  await button(page, "Create a household").click();
+  await expect(button(page, "Continue")).toBeInViewport({ ratio: 1 });
+  await fits();
+  await audit(page);
+  await create(context, baseURL!);
+  await page.goto("/");
+  await button(page, "Feed").waitFor();
+  await fits();
+  await audit(page);
+  await button(page, "Feed").click();
+  await button(page, "Change").click();
+  await expect(button(page, "Done")).toBeInViewport({ ratio: 0.98 });
+  await fits();
+  await audit(page);
+  await button(page, "Done").click();
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await audit(page);
+  await page.getByRole("radio", { name: "Week" }).click();
+  await fits();
+  await audit(page);
+});
+
+test("only the app shell survives a cold launch offline, then sync resumes", async ({
+  page,
+  context,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "Playwright controls service workers directly in Chromium.",
+  );
+  const slug = await create(context, baseURL!);
+  await page.goto("/");
+  await expect(button(page, "Note")).toBeVisible();
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  const manifest = await page.evaluate(async () => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!;
+    const res = await fetch(link.href);
+    return res.json();
+  });
+  expect(manifest).toMatchObject({
+    name: "Small Hours",
+    display: "standalone",
+    start_url: "/",
+    scope: "/",
+  });
+  const icon = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')!.href;
+    await image.decode();
+    return [image.width, image.height];
+  });
+  expect(icon).toEqual([180, 180]);
+  await button(page, "Note").click();
+  await page.getByRole("textbox").fill("Private note");
+  await button(page, "Done").click();
+  await expect(page.getByText("Private note")).toBeVisible();
+  const urls = await page.evaluate(async () => {
+    const stores = await Promise.all((await caches.keys()).map((name) => caches.open(name)));
+    return (await Promise.all(stores.map((store) => store.keys())))
+      .flat()
+      .map((r) => new URL(r.url).pathname);
+  });
+  expect(urls).toContain("/");
+  expect(urls.every((path) => path === "/" || path.startsWith("/assets/"))).toBe(true);
+  await context.setOffline(true);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(button(page, "Try again")).toBeVisible();
+  await expect(page.getByText("Private note")).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(page.getByText("Private note")).toBeVisible();
+  await expect(page).toHaveURL(baseURL + "/h/" + slug);
+});
+
+test("a connection drop keeps the draft and catches up on return", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  await page.goto("/");
+  await button(page, "Note").click();
+  await page.getByRole("textbox").fill("Not sent yet");
+  await context.setOffline(true);
+  await button(page, "Done").click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await page.getByRole("textbox").inputValue()).toBe("Not sent yet");
+  const res = await context.request.post(baseURL + "/api/h/" + slug + "/entries", {
+    headers: { Origin: baseURL! },
+    data: {
+      feed: "feed",
+      change: null,
+      id: crypto.randomUUID(),
+      at: Date.now() - 90_000,
+      note: "Other tab",
+    },
+  });
+  expect(res.status()).toBe(204);
+  await context.setOffline(false);
+  await expect(page.locator(".timeline")).toContainText("Other tab");
+  await button(page, "Done").click();
+  await expect(page.getByRole("listitem")).toHaveCount(2);
+});
