@@ -1,7 +1,7 @@
 import { Button, Field, Icon, Input } from "crayons.css";
 import { useState } from "react";
 import { NAME_LIMIT, type Profile } from "../../shared/model";
-import { profile, reason } from "../api";
+import { ApiError, profile, reason } from "../api";
 import { newPortrait, PortraitPicker } from "./PortraitPicker";
 import { ErrorMessage } from "./Feedback";
 
@@ -9,9 +9,10 @@ type Props = {
   slug: string;
   initial?: Profile;
   done: () => void;
+  onExpired?: (draft: Profile) => void;
 };
 
-export function ProfileForm({ slug, initial, done }: Props) {
+export function ProfileForm({ slug, initial, done, onExpired }: Props) {
   const [avatar, setAvatar] = useState(() => initial?.avatar ?? newPortrait());
   const [name, setName] = useState(initial?.name ?? "");
   const [error, setError] = useState("");
@@ -20,10 +21,12 @@ export function ProfileForm({ slug, initial, done }: Props) {
   async function submit() {
     if (!name.trim() || busy) return;
     setBusy(true);
+    const draft = { name: name.trim(), avatar };
     try {
-      await profile(slug, { name: name.trim(), avatar });
+      await profile(slug, draft);
       done();
     } catch (error) {
+      if (onExpired && error instanceof ApiError && error.status === 401) return onExpired(draft);
       setError(reason(error));
       setBusy(false);
     }
@@ -54,7 +57,7 @@ export function ProfileForm({ slug, initial, done }: Props) {
       </Field>
       <ErrorMessage message={error} />
       <Button type="submit" size="lg" loading={busy} disabled={!name.trim()}>
-        {initial ? "Save" : "Done"} <Icon name="check" />
+        {initial && !onExpired ? "Save" : "Done"} <Icon name="check" />
       </Button>
     </form>
   );

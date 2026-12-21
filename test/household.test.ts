@@ -255,6 +255,8 @@ describe("Households", () => {
     expect((await b.write(edit, "PUT")).status).toBe(403);
     expect((await b.write({ id: draft.id, revision: 1 }, "DELETE")).status).toBe(403);
     expect((await a.write(edit, "PUT")).status).toBe(204);
+    expect((await a.write(edit, "PUT")).status).toBe(204);
+    expect((await b.write(edit, "PUT")).status).toBe(403);
     expect((await a.write({ ...edit, note: "Race" }, "PUT")).status).toBe(409);
     expect((await a.write(draft)).status).toBe(409);
     expect((await b.log()).entries[0]).toMatchObject({ note: "Updated", revision: 2 });

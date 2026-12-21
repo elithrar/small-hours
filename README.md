@@ -4,6 +4,12 @@ Who fed the baby last, and how long ago was it? Small Hours gives everyone looki
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/elithrar/small-hours)
 
+<p>
+  <img src="docs/screenshots/day.jpg" width="32%" alt="Today’s log with the most recent feed, change and note">
+  <img src="docs/screenshots/entry.jpg" width="32%" alt="Logging a feed and a diaper change together at 3 a.m.">
+  <img src="docs/screenshots/week.jpg" width="32%" alt="Seven days of totals with a link back to each day">
+</p>
+
 ## Give it a try
 
 1. [Create a household](https://smallhours.questionable.services/), confirm a 4–6 digit PIN and enter your name. Keep the face you get or tap **Customize** to draw your own.
@@ -12,7 +18,7 @@ Who fed the baby last, and how long ago was it? Small Hours gives everyone looki
 
 Missed something overnight? Use the arrows to go back a day, or tap **Week** and pick a day. Tap the pencil to fix an entry you made. Everyone sees dates and times in the time zone of the person who created the household.
 
-On an iPhone, open the household in Safari first, then use [Share → Add to Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios) and leave **Open as Web App** on.
+On an iPhone, join your household in Safari first. Tap **Share**, then [Add to Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Tap **View More** if you don’t see it. Leave **Open as Web App** on and tap **Add**.
 
 ### A few things to know
 

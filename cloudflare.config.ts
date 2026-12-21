@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => ({
     env: {
       PIN_LIMIT: bindings.rateLimit({ namespace: "21012607", simple: { limit: 10, period: 10 } }),
     },
-    assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*"] },
+    assets: { notFoundHandling: "none", runWorkerFirst: ["/api/*"] },
     // Forks deploy to their own workers.dev address by default.
     domains: mode === "hosted" ? ["smallhours.questionable.services"] : [],
     workersDev: mode !== "hosted",

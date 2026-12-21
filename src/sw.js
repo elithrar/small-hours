@@ -3,7 +3,13 @@ const cacheName = "__CACHE_NAME__";
 const assets = new Set(__STATIC_ASSETS__);
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(["/", ...assets])));
+  event.waitUntil(
+    caches
+      .open(cacheName)
+      .then((cache) =>
+        cache.addAll(["/", ...assets].map((path) => new Request(path, { cache: "reload" }))),
+      ),
+  );
 });
 
 self.addEventListener("activate", (event) => {

@@ -170,6 +170,25 @@ export class Household extends DurableObject<Env> {
       );
   }
 
+  // A phone may lose the response after the write committed. Only acknowledge
+  // a retry when this same author saved the exact result at the expected revision.
+  private saved(author: string, draft: Draft, revision: number) {
+    return (
+      this.sql
+        .exec(
+          "SELECT 1 FROM entries WHERE id = ? AND author = ? AND revision = ? AND at = ? AND feed IS ? AND change IS ? AND note = ?",
+          draft.id,
+          author,
+          revision,
+          draft.at,
+          draft.feed,
+          draft.change,
+          draft.note,
+        )
+        .toArray().length > 0
+    );
+  }
+
   save(key: string, draft: Draft | Edit) {
     const author = this.session(key)?.member;
     const settings = this.settings;
@@ -181,7 +200,11 @@ export class Household extends DurableObject<Env> {
     }
     if ("revision" in draft) {
       const denied = this.canEdit(id, draft.revision, author);
-      if (denied) return denied;
+      if (denied) {
+        if (denied.status === 409 && this.saved(author, draft, draft.revision + 1))
+          return new Response(null, { status: 204 });
+        return denied;
+      }
       this.sql.exec(
         "UPDATE entries SET at = ?, day = ?, feed = ?, change = ?, note = ?, revision = revision + 1 WHERE id = ?",
         at,
@@ -204,18 +227,8 @@ export class Household extends DurableObject<Env> {
         note,
       ).rowsWritten;
       if (!inserted) {
-        const same = this.sql
-          .exec(
-            "SELECT 1 FROM entries WHERE id = ? AND author = ? AND at = ? AND feed IS ? AND change IS ? AND note = ?",
-            id,
-            author,
-            at,
-            feed,
-            change,
-            note,
-          )
-          .toArray().length;
-        if (!same) return problem(409, "This entry was already saved. Reopen it to make changes.");
+        if (this.saved(author, draft, 1)) return new Response(null, { status: 204 });
+        return problem(409, "This entry was already saved. Reopen it to make changes.");
       }
     }
     this.notify();

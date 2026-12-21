@@ -1,6 +1,6 @@
 import { Button, Field, Heading, Icon, Input, Text } from "crayons.css";
 import { useState } from "react";
-import { slugPattern } from "../shared/model";
+import { slugPattern, type Profile } from "../shared/model";
 import { Dawn, Sky, Wordmark } from "./components/Art";
 import { PinPad } from "./components/PinPad";
 import { ProfileForm } from "./components/ProfileForm";
@@ -98,13 +98,24 @@ export function Introduce({
   done: () => void;
   back: () => void;
 }) {
+  const [draft, setDraft] = useState<Profile>();
+  const [locked, setLocked] = useState(false);
+  if (locked) return <PinPad slug={slug} back={back} unlock={() => setLocked(false)} />;
   return (
     <main className="setup introduce">
       <div className="setup-heading">
         <Heading level={1}>Who’s logging?</Heading>
         <Text>{slug}</Text>
       </div>
-      <ProfileForm slug={slug} done={done} />
+      <ProfileForm
+        slug={slug}
+        initial={draft}
+        done={done}
+        onExpired={(profile) => {
+          setDraft(profile);
+          setLocked(true);
+        }}
+      />
       <Button variant="ghost" onClick={back}>
         <Icon name="arrow-left" /> Back
       </Button>

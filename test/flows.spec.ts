@@ -45,6 +45,17 @@ async function audit(page: Page) {
   ).toEqual([]);
 }
 
+test("invite links load the app, missing scripts never receive the app shell", async ({ page }) => {
+  const path = "/h/sleepy-peach-bunny";
+  const response = await page.goto(path);
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Enter your PIN" })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(path);
+  const script = await page.request.get("/assets/missing-check.js");
+  expect(script.status()).toBe(404);
+  expect(script.headers()["cache-control"] ?? "").not.toMatch(/immutable|31536000/);
+});
+
 test("a new household, invite, live combined log and author-only edits", async ({
   page,
   browser,
@@ -133,6 +144,31 @@ test("a new household, invite, live combined log and author-only edits", async (
   } finally {
     await other.close();
   }
+});
+
+test("an interrupted first setup keeps the name and portrait while rechecking the PIN", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  await context.clearCookies();
+  await page.goto("/h/" + slug);
+  await keypad(page);
+  await button(page, "Unlock").click();
+  await page.getByLabel("Your name").fill("Nina");
+  await button(page, "Shuffle").click();
+  const face = button(page, "Edit portrait");
+  const design = await face.innerHTML();
+  await context.clearCookies();
+  await button(page, "Done").click();
+  await expect(button(page, "Unlock")).toBeVisible();
+  await keypad(page);
+  await button(page, "Unlock").click();
+  await expect(page.getByLabel("Your name")).toHaveValue("Nina");
+  expect(await face.innerHTML()).toEqual(design);
+  await button(page, "Done").click();
+  await expect(button(page, /Household and profile, Nina/)).toBeVisible();
 });
 
 test("customizing a Crayons portrait is optional, reversible and persistent", async ({
@@ -267,7 +303,10 @@ test("dismissing the keyboard restores the page behind the sheet", async ({
   // WebKit can move the document behind a modal as a keyboard opens.
   await page.evaluate(() => window.scrollTo(0, 192));
   await button(page, "Done").click();
-  await expect(page.getByText("Ready for bed")).toBeVisible();
+  // The textarea contains this text before the new row reaches the page.
+  // Wait for the log to settle before measuring the second interaction.
+  await expect(page.getByRole("listitem")).toHaveCount(8);
+  await expect(page.getByRole("listitem").first()).toContainText("Ready for bed");
   await expect(page.getByRole("heading", { name: "Today" })).toBeInViewport();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.evaluate(() => window.scrollTo(0, 215));
@@ -312,7 +351,13 @@ test("cookie-only home screen launch and a dropped save acknowledgement", async 
   baseURL,
 }) => {
   const slug = await create(context, baseURL!);
-  const standalone = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+  // Playwright cannot intercept every WebKit request once the service worker takes control.
+  // Exercise real service worker activation and recovery in the cold launch test.
+  const standalone = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+    serviceWorkers: "block",
+  });
   try {
     await standalone.addCookies(await context.cookies());
     await page.goto("/h/" + slug);
@@ -320,26 +365,65 @@ test("cookie-only home screen launch and a dropped save acknowledgement", async 
     await phone.goto("/");
     await expect(button(phone, /Household and profile, Matt/)).toBeVisible();
     await expect(phone).toHaveURL(baseURL + "/h/" + slug);
-    await phone.route(
-      "**/entries",
-      async (route) => {
-        await route.fetch();
-        await route.abort("failed");
-      },
-      { times: 1 },
-    );
+    const drop = new Set(["POST", "PUT"]);
+    await phone.route("**/entries", async (route) => {
+      if (!drop.delete(route.request().method())) return route.continue();
+      const response = await route.fetch();
+      expect(response.status()).toBe(204);
+      await route.abort("failed");
+    });
     await button(phone, "Feed").click();
     await button(phone, "Done").click();
     await expect(phone.getByRole("alert")).toBeVisible();
     await expect(page.getByRole("listitem")).toHaveCount(1);
     await button(phone, "Done").click();
     await expect(phone.getByRole("dialog")).toHaveCount(0);
+    await button(phone, /Edit Feed/).click();
+    await button(phone, "Formula").click();
+    await button(phone, "Done").click();
+    await expect(phone.getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("listitem")).toContainText("Formula");
+    await button(phone, "Done").click();
+    await expect(phone.getByRole("dialog")).toHaveCount(0);
     const response = await standalone.request.get(baseURL + "/api/h/" + slug);
     const state = parse(stateSchema, await response.json());
     expect(state.state === "ready" && state.entries.length).toBe(1);
+    expect(state).toMatchObject({ entries: [{ revision: 2, feed: "formula" }] });
   } finally {
     await standalone.close();
   }
+});
+
+test("a live update leaves an open draft intact and rejects a stale edit", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  const url = baseURL + "/api/h/" + slug + "/entries";
+  const headers = { Origin: baseURL! };
+  const entry = {
+    id: crypto.randomUUID(),
+    at: Date.now(),
+    feed: "feed",
+    change: null,
+    note: "Original",
+  };
+  expect((await context.request.post(url, { headers, data: entry })).status()).toBe(204);
+  await page.goto("/");
+  await button(page, /Edit Feed/).click();
+  await page.getByRole("textbox").fill("My unsaved note");
+
+  const data = { ...entry, revision: 1, note: "Saved in another tab" };
+  expect((await context.request.put(url, { headers, data })).status()).toBe(204);
+  await expect(page.locator(".timeline")).toContainText(data.note);
+  await expect(page.getByRole("textbox")).toHaveValue("My unsaved note");
+  await button(page, "Done").click();
+  await expect(page.getByRole("alert")).toContainText("changed in another tab");
+  await expect(page.getByRole("textbox")).toHaveValue("My unsaved note");
+  await button(page, "Close").click();
+  await button(page, /Edit Feed/).click();
+  await expect(page.getByRole("textbox")).toHaveValue(data.note);
 });
 
 test("compact layout, accessible forms and no horizontal overflow", async ({
@@ -469,7 +553,7 @@ test("only the app shell survives a cold launch offline, then sync resumes", asy
   await button(page, "Note").click();
   await page.getByRole("textbox").fill("Private note");
   await button(page, "Done").click();
-  await expect(page.getByText("Private note")).toBeVisible();
+  await expect(page.getByRole("listitem")).toContainText("Private note");
   const urls = await page.evaluate(async () => {
     const stores = await Promise.all((await caches.keys()).map((name) => caches.open(name)));
     return (await Promise.all(stores.map((store) => store.keys())))
