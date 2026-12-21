@@ -519,12 +519,7 @@ test("only the app shell survives a cold launch offline, then sync resumes", asy
   page,
   context,
   baseURL,
-  browserName,
 }) => {
-  test.skip(
-    browserName !== "chromium",
-    "Playwright controls service workers directly in Chromium.",
-  );
   const slug = await create(context, baseURL!);
   await page.goto("/");
   await expect(button(page, "Note")).toBeVisible();

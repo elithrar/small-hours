@@ -60,12 +60,33 @@ function Household({ route: { slug, unlocked }, back }: { route: Route; back: ()
     }
   }, [slug]);
 
-  // Cold launches offline can only show the public shell. Re-open the
-  // authenticated log automatically when connectivity returns.
+  // After an offline launch there is no live socket yet. Some browsers
+  // restore navigator.onLine without firing "online" in the new document.
   useEffect(() => {
     if (state !== null || !error) return;
-    window.addEventListener("online", refresh);
-    return () => window.removeEventListener("online", refresh);
+    let delay = 1_500;
+    let timer = window.setTimeout(retry, delay);
+    let active = true;
+    let busy = false;
+    async function retry() {
+      if (busy || document.hidden) return;
+      clearTimeout(timer);
+      if (navigator.onLine) {
+        busy = true;
+        await refresh();
+        busy = false;
+        delay = Math.min(delay * 2, 30_000);
+      }
+      if (active) timer = window.setTimeout(retry, delay);
+    }
+    document.addEventListener("visibilitychange", retry);
+    window.addEventListener("online", retry);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", retry);
+      window.removeEventListener("online", retry);
+    };
   }, [state, error, refresh]);
 
   const ready = state?.state === "ready";
