@@ -12,7 +12,12 @@ export default defineConfig(({ mode }) => ({
     env: {
       PIN_LIMIT: bindings.rateLimit({ namespace: "21012607", simple: { limit: 10, period: 10 } }),
     },
-    assets: { notFoundHandling: "none", runWorkerFirst: ["/api/*"] },
+    assets: {
+      // Vite dev ignores _redirects. Loading _headers too would block React's
+      // inline refresh script. Built apps only rewrite /h/* via public/_redirects.
+      notFoundHandling: mode === "development" ? "single-page-application" : "none",
+      runWorkerFirst: ["/api/*"],
+    },
     // Forks deploy to their own workers.dev address by default.
     domains: mode === "hosted" ? ["smallhours.questionable.services"] : [],
     workersDev: mode !== "hosted",
