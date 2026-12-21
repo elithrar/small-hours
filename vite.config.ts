@@ -34,6 +34,11 @@ function offlineShell(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: {
+    "import.meta.env.SOCIAL_IMAGE": JSON.stringify(
+      mode === "hosted" ? "https://smallhours.questionable.services/social.jpg" : "/social.jpg",
+    ),
+  },
   plugins: [react(), cloudflare(), appleLaunchScreens(), offlineShell()],
-});
+}));
