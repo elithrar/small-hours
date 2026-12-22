@@ -82,27 +82,42 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .event-toggles,
-.optional {
-  display: flex;
+.options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
-.event-toggles .cr-button {
-  flex: 1;
+.activity {
+  display: grid;
+  align-content: start;
+  gap: 0.8rem;
+}
+.activity > .cr-button {
   min-width: 0;
   min-height: 3.25rem;
   padding-inline: 0.35rem;
   font-size: clamp(1.1rem, 5.3vw, 1.38rem);
 }
-.event-toggles .doodle {
+.activity .doodle {
   width: 1.76em;
   margin-top: -0.15em;
 }
-.event-toggles .cr-button[aria-pressed="true"]::after {
+.activity > .cr-button[aria-pressed="true"]::after {
   mask-size: 100% 100%;
   inset: 0;
 }
-.event-toggles .cr-button[aria-pressed="true"] {
+.activity > .cr-button[aria-pressed="true"] {
   box-shadow: 0.15rem 0.2rem 0 var(--cr-ink);
+}
+.options {
+  gap: 0.65rem;
+}
+.options .cr-button {
+  padding-inline: 0.25rem;
+  font: 400 1.14rem/1 var(--cr-hand);
+}
+.options .cr-button[data-pressed] {
+  font-weight: 700;
 }
 .when {
   display: grid;
@@ -213,24 +228,6 @@
   font-size: 1rem;
   color: var(--cr-muted);
 }
-.optional {
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-.options {
-  flex: 1;
-  display: flex;
-  justify-content: center;
-  gap: 0.55rem;
-}
-.options .cr-button {
-  padding-inline: 0.65rem;
-  min-height: 2.65rem;
-  font: 400 1.14rem/1 var(--cr-hand);
-}
-.options .cr-button[data-pressed] {
-  font-weight: 700;
-}
 .editor textarea {
   min-height: 4.5rem;
   max-height: 10rem;
@@ -270,11 +267,7 @@
 }
 @media (max-width: 415px) {
   .options .cr-button {
-    padding-inline: 0.55rem;
     font-size: 1.06rem;
-  }
-  .options {
-    gap: 0.42rem;
   }
 }
 @media (max-width: 365px) {
@@ -296,9 +289,6 @@
   }
   .time-wheel {
     --row: 2rem;
-  }
-  .options .cr-button {
-    padding-inline: 0.5rem;
   }
   .options {
     gap: 0.5rem;

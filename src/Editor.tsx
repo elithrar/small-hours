@@ -124,22 +124,46 @@ export function Editor({ slug, log, target, close, done }: Props) {
         }}
       >
         <div className="event-toggles">
-          <Button
-            color="blue"
-            variant="outline"
-            aria-pressed={feeding}
-            onClick={() => setFeeding(!feeding)}
-          >
-            <Doodle kind="feed" /> Feed
-          </Button>
-          <Button
-            color="teal"
-            variant="outline"
-            aria-pressed={changing}
-            onClick={() => setChanging(!changing)}
-          >
-            <Doodle kind="change" /> Change
-          </Button>
+          <div className="activity">
+            <Button
+              color="blue"
+              variant="outline"
+              aria-pressed={feeding}
+              onClick={() => setFeeding(!feeding)}
+            >
+              <Doodle kind="feed" /> Feed
+            </Button>
+            {feeding && (
+              <div className="options" role="group" aria-label="Feeding details">
+                <ToggleButton color="blue" pressed={breast} onPressedChange={setBreast}>
+                  Breast
+                </ToggleButton>
+                <ToggleButton color="blue" pressed={formula} onPressedChange={setFormula}>
+                  Formula
+                </ToggleButton>
+              </div>
+            )}
+          </div>
+          <div className="activity">
+            <Button
+              color="teal"
+              variant="outline"
+              aria-pressed={changing}
+              onClick={() => setChanging(!changing)}
+            >
+              <Doodle kind="change" /> Change
+            </Button>
+            {changing && (
+              <div className="options" role="group" aria-label="Change details">
+                <ToggleButton color="teal" pressed={wet} onPressedChange={setWet}>
+                  Wet
+                </ToggleButton>
+                <ToggleButton color="teal" pressed={poop} onPressedChange={setPoop}>
+                  Poop
+                </ToggleButton>
+              </div>
+            )}
+          </div>
         </div>
         <div className="when">
           <DatePicker
@@ -156,30 +180,6 @@ export function Editor({ slug, log, target, close, done }: Props) {
           <TimeWheel clock={clock} update={setClock} />
         </div>
         {isAway && <Text className="zone">Household time · {zone.replaceAll("_", " ")}</Text>}
-        {(feeding || changing) && (
-          <div className="optional">
-            {feeding && (
-              <div className="options" role="group" aria-label="Feeding details">
-                <ToggleButton color="blue" pressed={breast} onPressedChange={setBreast}>
-                  Breast
-                </ToggleButton>
-                <ToggleButton color="blue" pressed={formula} onPressedChange={setFormula}>
-                  Formula
-                </ToggleButton>
-              </div>
-            )}
-            {changing && (
-              <div className="options" role="group" aria-label="Change details">
-                <ToggleButton color="teal" pressed={wet} onPressedChange={setWet}>
-                  Wet
-                </ToggleButton>
-                <ToggleButton color="teal" pressed={poop} onPressedChange={setPoop}>
-                  Poop
-                </ToggleButton>
-              </div>
-            )}
-          </div>
-        )}
         <Field color="purple" label={feeding || changing ? "Notes (optional)" : "Note"}>
           <Textarea
             autoFocus={target === "note"}

@@ -249,6 +249,52 @@ test("customizing a Crayons portrait is optional, reversible and persistent", as
   });
 });
 
+test("activity details stay under their own button when the other activity changes", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await create(context, baseURL!);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const bounds = (name: string | RegExp) =>
+    button(page, name).evaluate((el) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return { left, right, top, bottom };
+    });
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 568 });
+    await page.goto("/");
+    await button(page, "Feed").click();
+    await button(page, "Breast").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(button(page, "Wet")).toHaveCount(0);
+    const breast = await bounds("Breast");
+    const formula = await bounds("Formula");
+    await button(page, "Change").click();
+    expect(await bounds("Breast")).toEqual(breast);
+    expect(await bounds("Formula")).toEqual(formula);
+    const wet = await bounds("Wet");
+    const poop = await bounds("Poop");
+    const date = await bounds(/^Date /);
+    for (const [name, first, last] of [
+      ["Feed", breast, formula],
+      ["Change", wet, poop],
+    ] as const) {
+      const activity = await bounds(name);
+      expect(first.left).toBeCloseTo(activity.left, 0);
+      expect(last.right).toBeCloseTo(activity.right, 0);
+      expect(first.top).toBeGreaterThan(activity.bottom);
+      expect(last.top).toBe(first.top);
+      expect(last.bottom).toBeLessThan(date.top);
+    }
+    await button(page, "Feed").click();
+    await expect(button(page, "Breast")).toHaveCount(0);
+    expect(await bounds("Wet")).toEqual(wet);
+    expect(await bounds("Poop")).toEqual(poop);
+  }
+});
+
 test("a past entry, time wheels and weekly drill-down", async ({ page, context, baseURL }) => {
   await create(context, baseURL!);
   await page.goto("/");
