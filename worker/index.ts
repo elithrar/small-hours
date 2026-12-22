@@ -1,9 +1,12 @@
+import { is } from "valibot";
 import { isDay } from "../shared/date";
 import {
   createSchema,
   deleteSchema,
   draftSchema,
   editSchema,
+  idSchema,
+  memberIdSchema,
   profileSchema,
   slugPattern,
   unlockSchema,
@@ -18,13 +21,14 @@ import {
   sessionCookie,
   tokenHash,
 } from "./auth";
+import { challengeSchema, proofSchema } from "../shared/passkey";
 import { json, locked, problem, readBody } from "./http";
 import { newName } from "./names";
 
 export { Household } from "./household";
 
 const sessionSeconds = (SESSION_DAYS * DAY_MS) / 1000;
-const missing = () => problem(404, "Page not found.");
+const missing = () => problem(404, "notFound");
 
 function remember(headers: Headers, url: URL, slug: string) {
   // On iOS the Home Screen app inherits cookies at install time, but not
@@ -51,7 +55,7 @@ async function withinLimit(env: Env, request: Request, slug?: string) {
 }
 
 function slowDown() {
-  return json({ error: "Too many attempts. Wait 10 seconds and try again." }, 429, {
+  return problem(429, "rateLimited", {
     "Retry-After": "10",
   });
 }
@@ -69,7 +73,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const socket = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
   const origin = request.headers.get("Origin");
   if ((origin && origin !== url.origin) || ((method !== "GET" || socket) && !origin)) {
-    return problem(403, "Please open Small Hours directly.");
+    return problem(403, "directOnly");
   }
 
   const rooms = ctx.exports.Household;
@@ -84,7 +88,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (await rooms.getByName(slug).create(body.pin, body.zone, key))
         return pending(url, slug, token);
     }
-    return problem(503, "Couldn’t find a free household name. Try again.");
+    return problem(503, "noName");
   }
 
   const match = /^\/api\/h\/([^/]+)(?:\/([a-z]+))?$/.exec(pathname);
@@ -98,7 +102,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (body instanceof Response) return body;
     const token = newToken();
     const ok = await rooms.getByName(slug).unlock(body.pin, await tokenHash(token));
-    return ok ? pending(url, slug, token) : problem(401, "Check your household name and PIN.");
+    return ok ? pending(url, slug, token) : problem(401, "badPIN");
   }
 
   const token = readToken(request, url, slug);
@@ -114,25 +118,61 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (action === "live" && method === "GET" && socket) {
     return home.fetch(new Request(url, { headers: { Upgrade: "websocket", "X-Session": key } }));
   }
+  const expected = request.headers.get("X-Expected-Member") ?? undefined;
+  if (expected !== undefined && expected !== "new" && !is(idSchema, expected))
+    return problem(400, "invalidDetails");
+  const deviceName = "device-" + slug;
+  const deviceToken = readToken(request, url, deviceName);
+  const device = () => (deviceToken ? tokenHash(deviceToken) : null);
+
   if (action === "logout" && method === "POST") {
-    await home.logout(key);
+    const keep = url.searchParams.get("remember") === "1";
+    const proof = deviceToken ?? (keep ? newToken() : null);
+    const saved = await home.logout(key, proof ? await tokenHash(proof) : null, keep, expected);
+    if (saved instanceof Response) return saved;
     const headers = new Headers({ "Set-Cookie": sessionCookie(url, slug, "", 0) });
-    if (remembered) remember(headers, url, "");
+    if (saved && proof) {
+      headers.append("Set-Cookie", sessionCookie(url, deviceName, proof, sessionSeconds));
+      remember(headers, url, slug);
+    } else if (remembered) remember(headers, url, "");
     return new Response(null, { status: 204, headers });
   }
-  if (action === "profile" && method === "PUT") {
-    const body = await readBody(request, profileSchema);
-    if (body instanceof Response) return body;
-    const response = await home.profile(key, body);
+
+  const signedIn = (response: Response) => {
     if (!response.ok) return response;
     const headers = new Headers({ "Set-Cookie": sessionCookie(url, slug, token, sessionSeconds) });
     remember(headers, url, slug);
     return new Response(null, { status: 204, headers });
+  };
+
+  if (action === "profile" && method === "PUT") {
+    const body = await readBody(request, profileSchema);
+    if (body instanceof Response) return body;
+    return signedIn(await home.profile(key, body, expected));
+  }
+  if ((action === "resume" || action === "forget") && method === "POST") {
+    const body = await readBody(request, memberIdSchema);
+    if (body instanceof Response) return body;
+    const response = await home.returnToProfile(key, await device(), body.id, action === "forget");
+    return action === "resume" ? signedIn(response) : response;
+  }
+  if (action === "challenge" && method === "POST") {
+    const body = await readBody(request, challengeSchema);
+    if (body instanceof Response) return body;
+    return home.challenge(key, await device(), body, url.origin, slug, expected);
+  }
+  if (action === "passkey" && method === "POST") {
+    const body = await readBody(request, proofSchema);
+    if (body instanceof Response) return body;
+    const response = await home.verify(key, body, url.origin);
+    return body.action === "resume" ? signedIn(response) : response;
   }
   if (!action && method === "GET") {
     const end = url.searchParams.get("end");
-    if (end !== null && !isDay(end)) return problem(400, "Choose a valid day.");
-    const response = await home.snapshot(key, end);
+    if (end !== null && !isDay(end)) return problem(400, "invalidDay");
+    const viewer =
+      url.searchParams.get("include") === "profile" ? { device: await device() } : undefined;
+    const response = await home.snapshot(key, end, viewer);
     const headers = new Headers(response.headers);
     const refresh = headers.has("X-Renew");
     headers.delete("X-Renew");
@@ -143,15 +183,15 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (action === "entries") {
     if (method === "POST") {
       const body = await readBody(request, draftSchema);
-      return body instanceof Response ? body : await home.save(key, body);
+      return body instanceof Response ? body : await home.save(key, body, expected);
     }
     if (method === "PUT") {
       const body = await readBody(request, editSchema);
-      return body instanceof Response ? body : await home.save(key, body);
+      return body instanceof Response ? body : await home.save(key, body, expected);
     }
     if (method === "DELETE") {
       const body = await readBody(request, deleteSchema);
-      return body instanceof Response ? body : await home.remove(key, body);
+      return body instanceof Response ? body : await home.remove(key, body, expected);
     }
   }
   return missing();
@@ -167,7 +207,7 @@ export default {
         method: request.method,
         kind: error instanceof Error ? error.name : "unknown",
       });
-      return problem(503, "Small Hours couldn’t connect to your household. Try again.");
+      return problem(503, "unavailable");
     }
   },
 } satisfies ExportedHandler<Env>;

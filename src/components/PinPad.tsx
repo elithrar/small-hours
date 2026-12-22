@@ -1,6 +1,7 @@
 import { Button, Heading, Icon, Text } from "crayons.css";
 import { useEffect, useState } from "react";
 import { authenticate, reason } from "../api";
+import { useI18n, type ErrorKey } from "../i18n";
 import { Dawn } from "./Art";
 import { ErrorMessage } from "./Feedback";
 
@@ -11,13 +12,14 @@ type Props = {
 };
 
 export function PinPad({ slug, back, unlock }: Props) {
+  const { t, count } = useI18n();
   const [first, setFirst] = useState("");
   const [pin, setPin] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ErrorKey | "">("");
   const [busy, setBusy] = useState(false);
   const size = first.length || 6;
   const ready = first ? pin.length === first.length : pin.length >= 4;
-  const title = slug ? "Enter your PIN" : first ? "Confirm your PIN" : "Set a household PIN";
+  const title = slug ? t.enterPIN : first ? t.confirmPIN : t.setPIN;
 
   function type(value: string) {
     if (busy) return;
@@ -48,7 +50,7 @@ export function PinPad({ slug, back, unlock }: Props) {
     }
     if (first && first !== pin) {
       setPin("");
-      setError("Those PINs don’t match. Try again.");
+      setError("mismatch");
       return;
     }
     setBusy(true);
@@ -96,16 +98,11 @@ export function PinPad({ slug, back, unlock }: Props) {
         {error ? (
           <ErrorMessage message={error} />
         ) : (
-          <Text>
-            {slug ||
-              (first
-                ? "Enter the same digits again."
-                : "Pick 4–6 digits to share with your household.")}
-          </Text>
+          <Text>{slug || (first ? t.repeatPIN : t.pickPIN)}</Text>
         )}
       </div>
       <div className="pin-dots" aria-live="polite" aria-atomic="true">
-        <span className="cr-sr-only">{pin.length} digits entered</span>
+        <span className="cr-sr-only">{count("digit", pin.length)}</span>
         {Array.from({ length: size }, (_, i) => (
           <span
             aria-hidden="true"
@@ -116,15 +113,15 @@ export function PinPad({ slug, back, unlock }: Props) {
           />
         ))}
       </div>
-      <div className="keypad" role="group" aria-label="PIN keypad">
+      <div className="keypad" role="group" aria-label={t.keypad}>
         {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
           <Digit key={n} n={n} type={type} busy={busy} />
         ))}
         <Button variant="ghost" onClick={goBack} disabled={busy} className="pad-back">
-          Back
+          {t.back}
         </Button>
         <Digit n={0} type={type} busy={busy} />
-        <Button variant="ghost" onClick={erase} disabled={!pin || busy} aria-label="Delete digit">
+        <Button variant="ghost" onClick={erase} disabled={!pin || busy} aria-label={t.deleteDigit}>
           <span className="backspace" aria-hidden="true">
             <Icon name="close" />
           </span>
@@ -137,7 +134,7 @@ export function PinPad({ slug, back, unlock }: Props) {
         loading={busy}
         onClick={() => void submit()}
       >
-        {slug ? "Unlock" : first ? "Create household" : "Continue"}{" "}
+        {slug ? t.unlock : first ? t.create : t.continue}{" "}
         <Icon name={slug ? "lock" : "arrow-right"} />
       </Button>
     </main>

@@ -130,11 +130,28 @@
   font-size: 1.32rem;
   min-height: 3.25rem;
 }
+.profile-form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.15rem;
+}
+.language-picker {
+  display: grid;
+  gap: 0.4rem;
+}
+.language-picker .cr-segments {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.language-picker .cr-segment {
+  padding-inline: 0.1rem;
+  min-height: 2.75rem;
+  font-size: clamp(0.95rem, 4vw, 1.07rem);
+}
 .portraits {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 1.25rem;
+  gap: clamp(0.65rem, 3.5vw, 1.25rem);
 }
 .face-button.cr-button[data-variant] {
   padding: 0;
@@ -150,7 +167,7 @@
 .portrait-actions .cr-button {
   padding-inline: 0.7em;
   min-height: 2.75rem;
-  font-size: 1.12rem;
+  font-size: clamp(1rem, 4.8vw, 1.12rem);
 }
 .portrait-editor .cr-av-downloads {
   display: none;
@@ -175,7 +192,26 @@
   margin-inline: auto;
 }
 .introduce {
-  gap: 1.9rem;
+  gap: clamp(1.2rem, 3.4svh, 1.9rem);
+}
+.returning,
+.saved-profile {
+  display: grid;
+  width: 100%;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.saved-profile {
+  gap: 0.5rem;
+}
+.saved-profile .resume {
+  padding: 0.7rem 0.9rem;
+}
+.resume span {
+  overflow-wrap: anywhere;
+}
+.saved-profile .portrait {
+  width: 3rem;
 }
 /* Keep the face in view while scrolling longer lists of options. */
 @media (max-width: 540px) and (min-height: 30rem) {

@@ -2,13 +2,25 @@ import { DurableObject } from "cloudflare:workers";
 import { parse } from "valibot";
 import { avatarSchema } from "../shared/avatar";
 import { clockAt, shift } from "../shared/date";
-import type { Draft, Edit, Entry, Logbook, Profile, Removal } from "../shared/model";
+import {
+  defaultLanguage,
+  languageSchema,
+  type Draft,
+  type Edit,
+  type Entry,
+  type Logbook,
+  type Profile,
+  type Removal,
+} from "../shared/model";
 import { DAY_MS, pinHash, PROFILE_MINUTES, SESSION_DAYS } from "./auth";
+import type { Challenge, Proof } from "../shared/passkey";
+import { challenge, passkeyTables, protectedProfile, verifyPasskey } from "./passkeys";
 import { json, locked, problem } from "./http";
 
 type Settings = { zone: string; salt: Uint8Array<ArrayBuffer>; hash: ArrayBuffer };
 type Session = { member: string | null; expires: number };
 
+type StoredMember = { id: string; name: string; avatar: string };
 type Stored<T> = Omit<T, "avatar"> & { avatar: string };
 
 function withPortrait<T extends { avatar: string }>(row: T) {
@@ -23,6 +35,11 @@ const schema = `
   CREATE TABLE IF NOT EXISTS sessions (
     key TEXT PRIMARY KEY, member TEXT REFERENCES members(id), expires INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS remembered (
+    device TEXT NOT NULL, member TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL,
+    PRIMARY KEY(device, member)
+  );
+  ${passkeyTables}
   CREATE TABLE IF NOT EXISTS entries (
     id TEXT PRIMARY KEY, author TEXT NOT NULL REFERENCES members(id),
     at INTEGER NOT NULL, day TEXT NOT NULL, feed TEXT, change TEXT, note TEXT NOT NULL,
@@ -48,6 +65,7 @@ export class Household extends DurableObject<Env> {
 
   private startSession(key: string) {
     this.sql.exec("DELETE FROM sessions WHERE expires <= ?", Date.now());
+    this.sql.exec("DELETE FROM remembered WHERE expires <= ?", Date.now());
     this.sql.exec(
       "INSERT INTO sessions (key, expires) VALUES (?, ?)",
       key,
@@ -87,6 +105,15 @@ export class Household extends DurableObject<Env> {
       .toArray()[0];
   }
 
+  // The session authorizes the write. This optional precondition only rejects
+  // stale tabs, including setup forms opened before another tab signed in.
+  private writer(key: string, expected?: string) {
+    const session = this.session(key);
+    if (session && expected !== undefined && expected !== (session.member ?? "new"))
+      return problem(409, "profileChanged");
+    return session;
+  }
+
   private renew(key: string, member: string) {
     this.sql.exec(
       "UPDATE sessions SET member = ?, expires = ? WHERE key = ?",
@@ -96,8 +123,9 @@ export class Household extends DurableObject<Env> {
     );
   }
 
-  profile(key: string, profile: Profile) {
-    const session = this.session(key);
+  profile(key: string, profile: Profile, expected?: string) {
+    const session = this.writer(key, expected);
+    if (session instanceof Response) return session;
     if (!session) return locked();
     const member = session.member ?? crypto.randomUUID();
     this.sql.exec(
@@ -106,28 +134,131 @@ export class Household extends DurableObject<Env> {
       profile.name,
       JSON.stringify(profile.avatar),
     );
+    // Older clients omit the preference. A rename must not reset it.
+    if (profile.language !== undefined)
+      this.ctx.storage.kv.put("language:" + member, profile.language);
     this.renew(key, member);
     if (session.member) this.notify();
     return new Response(null, { status: 204 });
   }
 
-  logout(key: string) {
+  logout(key: string, device: string | null, remember: boolean, expected?: string) {
+    const session = this.writer(key, expected);
+    if (session instanceof Response) return session;
+    const member = session?.member;
+    if (member && device) {
+      if (remember) {
+        this.sql.exec(
+          "INSERT OR REPLACE INTO remembered (device, member, expires) VALUES (?, ?, ?)",
+          device,
+          member,
+          Date.now() + SESSION_DAYS * DAY_MS,
+        );
+      } else {
+        this.sql.exec("DELETE FROM remembered WHERE device = ? AND member = ?", device, member);
+      }
+    }
     if (this.settings) this.sql.exec("DELETE FROM sessions WHERE key = ?", key);
     for (const socket of this.ctx.getWebSockets(key)) socket.close(1000, "Signed out");
+    return Boolean(member && remember);
   }
 
-  snapshot(key: string, requested: string | null) {
+  private remembers(device: string | null, member: string) {
+    return (
+      device &&
+      this.sql
+        .exec(
+          "SELECT 1 FROM remembered WHERE device = ? AND member = ? AND expires > ?",
+          device,
+          member,
+          Date.now(),
+        )
+        .toArray().length > 0
+    );
+  }
+
+  returnToProfile(key: string, device: string | null, member: string, forget: boolean) {
+    // Only a fresh, PIN-authorized session can pick an identity. A public
+    // author ID or a device cookie on its own is never sufficient.
+    if (this.session(key)?.member !== null) return locked();
+    if (!this.remembers(device, member)) return problem(403, "notRemembered");
+    if (forget) {
+      this.sql.exec("DELETE FROM remembered WHERE device = ? AND member = ?", device, member);
+    } else {
+      if (protectedProfile(this.sql, member)) return problem(403, "passkeyRequired");
+      this.renew(key, member);
+    }
+    return new Response(null, { status: 204 });
+  }
+
+  challenge(
+    key: string,
+    device: string | null,
+    request: Challenge,
+    origin: string,
+    slug: string,
+    expected?: string,
+  ) {
+    const session = this.writer(key, expected);
+    if (session instanceof Response) return session;
+    if (!session) return locked();
+    if (request.action === "resume") {
+      if (session.member) return locked();
+      if (request.id && !this.remembers(device, request.id)) return problem(403, "notRemembered");
+      return challenge(this.sql, key, request.action, request.id ?? null, origin, slug);
+    }
+    if (!session.member) return locked();
+    return challenge(this.sql, key, request.action, session.member, origin, slug);
+  }
+
+  async verify(key: string, proof: Proof, origin: string) {
+    if (!this.session(key)) return locked();
+    const result = await verifyPasskey(
+      this.sql,
+      key,
+      proof,
+      origin,
+      (member) => this.session(key)?.member === member,
+    );
+    if (result instanceof Response) return result;
+    if (result.action === "resume") this.renew(key, result.member);
+    else this.notify();
+    return new Response(null, { status: 204 });
+  }
+
+  private preferences(id: string) {
+    const language = this.ctx.storage.kv.get("language:" + id);
+    return {
+      language: language === undefined ? defaultLanguage : parse(languageSchema, language),
+      passkey: protectedProfile(this.sql, id),
+    };
+  }
+
+  snapshot(key: string, requested: string | null, viewer?: { device: string | null }) {
     const settings = this.settings;
     const session = this.session(key);
     if (!settings || !session) return locked();
-    if (!session.member) return json({ state: "profile" });
+    if (!session.member) {
+      if (!viewer) return json({ state: "profile" });
+      const remembered = viewer.device
+        ? this.sql
+            .exec<StoredMember>(
+              `SELECT m.* FROM members m JOIN remembered r ON m.id = r.member
+         WHERE r.device = ? AND r.expires > ? ORDER BY r.expires DESC`,
+              viewer.device,
+              Date.now(),
+            )
+            .toArray()
+            .map((row) => ({ ...withPortrait(row), ...this.preferences(row.id) }))
+        : [];
+      const hasPasskeys = this.sql.exec("SELECT 1 FROM passkeys LIMIT 1").toArray().length > 0;
+      return json({ state: "profile", remembered, hasPasskeys });
+    }
     const { zone } = settings;
     const today = clockAt(Date.now(), zone).day;
     const end = requested && requested < today ? requested : today;
     const me = withPortrait(
-      this.sql
-        .exec<Stored<Logbook["me"]>>("SELECT * FROM members WHERE id = ?", session.member)
-        .one(),
+      this.sql.exec<StoredMember>("SELECT * FROM members WHERE id = ?", session.member).one(),
     );
     const entries = this.sql
       .exec<Stored<Entry>>(
@@ -144,6 +275,8 @@ export class Household extends DurableObject<Env> {
               (SELECT MAX(at) FROM entries WHERE change IS NOT NULL) AS lastChange`,
       )
       .one();
+    // Older Home Screen builds validate the original snapshot strictly.
+    if (viewer) Object.assign(me, this.preferences(session.member));
     const refresh = session.expires < Date.now() + (SESSION_DAYS - 1) * DAY_MS;
     if (refresh) this.renew(key, session.member);
     return json(
@@ -160,14 +293,9 @@ export class Household extends DurableObject<Env> {
         id,
       )
       .toArray()[0];
-    if (!row) return problem(404, "This entry was removed.");
-    if (row.author !== member)
-      return problem(403, "Only the person who logged this can change it.");
-    if (row.revision !== revision)
-      return problem(
-        409,
-        "This entry changed in another tab. Close it and reopen it to edit the latest version.",
-      );
+    if (!row) return problem(404, "removed");
+    if (row.author !== member) return problem(403, "authorOnly");
+    if (row.revision !== revision) return problem(409, "stale");
   }
 
   // A phone may lose the response after the write committed. Only acknowledge
@@ -189,14 +317,16 @@ export class Household extends DurableObject<Env> {
     );
   }
 
-  save(key: string, draft: Draft | Edit) {
-    const author = this.session(key)?.member;
+  save(key: string, draft: Draft | Edit, expected?: string) {
+    const session = this.writer(key, expected);
+    if (session instanceof Response) return session;
+    const author = session?.member;
     const settings = this.settings;
     if (!author || !settings) return locked();
     const { id, at, feed, change, note } = draft;
     const day = clockAt(at, settings.zone).day;
     if (at > Date.now() + 60_000 || day > clockAt(Date.now(), settings.zone).day) {
-      return problem(400, "Choose a time that has already passed.");
+      return problem(400, "future");
     }
     if ("revision" in draft) {
       const denied = this.canEdit(id, draft.revision, author);
@@ -228,15 +358,17 @@ export class Household extends DurableObject<Env> {
       ).rowsWritten;
       if (!inserted) {
         if (this.saved(author, draft, 1)) return new Response(null, { status: 204 });
-        return problem(409, "This entry was already saved. Reopen it to make changes.");
+        return problem(409, "duplicate");
       }
     }
     this.notify();
     return new Response(null, { status: 204 });
   }
 
-  remove(key: string, { id, revision }: Removal) {
-    const author = this.session(key)?.member;
+  remove(key: string, { id, revision }: Removal, expected?: string) {
+    const session = this.writer(key, expected);
+    if (session instanceof Response) return session;
+    const author = session?.member;
     if (!author) return locked();
     const denied = this.canEdit(id, revision, author);
     if (denied) return denied;

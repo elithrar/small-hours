@@ -1,32 +1,15 @@
 import { Button, Heading, Icon, Text } from "crayons.css";
 import type { Entry, Logbook } from "../../shared/model";
-import { timeLabel } from "../../shared/date";
-import { Doodle, Portrait, type Kind } from "./Art";
-
-const feeds = { feed: "", breast: "Breast", formula: "Formula", both: "Breast & formula" };
-const changes = { change: "", wet: "Wet", poop: "Poop", both: "Wet & poop" };
-
-function entryTitle(entry: Entry) {
-  if (entry.feed && entry.change) return "Feed + change";
-  return entry.feed ? "Feed" : entry.change ? "Change" : "Note";
-}
+import { useI18n } from "../i18n";
+import { Doodle, kinds, Portrait } from "./Art";
 
 export function Tally({ entries }: { entries: Entry[] }) {
-  const total = (kind: Kind) => entries.filter((entry) => entry[kind]).length;
-  const f = total("feed"),
-    c = total("change"),
-    n = total("note");
+  const { count } = useI18n();
   return (
     <div className="tally">
-      <span>
-        {f} {f === 1 ? "feed" : "feeds"}
-      </span>
-      <span>
-        {c} {c === 1 ? "change" : "changes"}
-      </span>
-      <span>
-        {n} {n === 1 ? "note" : "notes"}
-      </span>
+      {kinds.map((kind) => (
+        <span key={kind}>{count(kind, entries.filter((entry) => entry[kind]).length)}</span>
+      ))}
     </div>
   );
 }
@@ -40,19 +23,23 @@ export function Timeline({
   log: Logbook;
   edit: (entry: Entry) => void;
 }) {
+  const { t, time } = useI18n();
+  const timeLabel = time(log.zone);
+  const feeds = { feed: "", breast: t.breast, formula: t.formula, both: t.bothFeeds };
+  const changes = { change: "", wet: t.wet, poop: t.poop, both: t.bothChanges };
   return (
-    <ol className="timeline" aria-label="Daily entries">
+    <ol className="timeline" aria-label={t.dailyEntries}>
       {entries.map((entry) => {
         const { feed, change, note, name, avatar, at } = entry;
-        const title = entryTitle(entry);
+        const title = feed && change ? t.feedChange : feed ? t.feed : change ? t.change : t.note;
         const details = [feed && feeds[feed], change && changes[change]]
           .filter(Boolean)
           .join(" · ");
-        const time = timeLabel(at, log.zone);
+        const stamp = timeLabel(at);
         return (
           <li className="entry" key={entry.id}>
             <div className="stamp">
-              <time dateTime={new Date(at).toISOString()}>{time}</time>
+              <time dateTime={new Date(at).toISOString()}>{stamp}</time>
               <span className="author">
                 <Portrait avatar={avatar} />
                 <bdi>{name}</bdi>
@@ -76,7 +63,7 @@ export function Timeline({
               <Button
                 variant="ghost"
                 className="edit-entry"
-                aria-label={"Edit " + title + " at " + time}
+                aria-label={t.editAt(title, stamp)}
                 onClick={() => edit(entry)}
               >
                 <Icon name="pencil" />

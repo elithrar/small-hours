@@ -1,0 +1,27 @@
+// Keep the English message for older clients. Translations use the stable code.
+export const problems = {
+  profileChanged: "The active profile changed in another tab. Reopen Small Hours to continue.",
+  notRemembered: "This profile isn’t remembered here. Enter the PIN again or use a passkey.",
+  passkeyRequired: "Use your passkey to continue with this profile.",
+  passkeyFailed: "Couldn’t verify that passkey. Try again with the passkey for this profile.",
+  challengeExpired: "This passkey request expired. Please try again.",
+  locked: "Enter the household PIN to continue.",
+  jsonOnly: "Send a JSON request.",
+  missingBody: "Missing request body.",
+  tooLong: "This entry is too long.",
+  invalidJSON: "Invalid JSON.",
+  invalidDetails: "Check your details and try again.",
+  notFound: "Page not found.",
+  rateLimited: "Too many attempts. Wait 10 seconds and try again.",
+  directOnly: "Please open Small Hours directly.",
+  noName: "Couldn’t find a free household name. Try again.",
+  badPIN: "Check your household name and PIN.",
+  invalidDay: "Choose a valid day.",
+  unavailable: "Small Hours couldn’t connect to your household. Try again.",
+  removed: "This entry was removed.",
+  authorOnly: "Only the person who logged this can change it.",
+  stale: "This entry changed in another tab. Close it and reopen it to edit the latest version.",
+  future: "Choose a time that has already passed.",
+  duplicate: "This entry was already saved. Reopen it to make changes.",
+};
+export type Problem = keyof typeof problems;

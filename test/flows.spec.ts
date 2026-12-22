@@ -15,6 +15,23 @@ async function keypad(page: Page, value = pin) {
   for (const digit of value) await button(page, digit).click();
 }
 
+// These browsers all share a local IP. Respect the same cooldown as setup.
+async function unlock(page: Page, value = pin, label = "Unlock") {
+  const submit = async () => {
+    await keypad(page, value);
+    const response = page.waitForResponse("**/unlock");
+    await button(page, label).click();
+    return response;
+  };
+  const response = await submit();
+  if (response.status() === 429) {
+    const seconds = Number(response.headers()["retry-after"]);
+    expect(seconds).toBe(10);
+    await delay(seconds * 1000);
+    expect((await submit()).status()).not.toBe(429);
+  }
+}
+
 async function name(page: Page, value: string) {
   await page.getByLabel("Your name").fill(value);
   await button(page, "Done").click();
@@ -103,11 +120,9 @@ test("a new household, invite, live combined log and author-only edits", async (
     await second.getByLabel("Household name or link").fill(url);
     await button(second, "Continue").click();
     await expect(button(second, "Feed")).toHaveCount(0);
-    await keypad(second, "0000");
-    await button(second, "Unlock").click();
+    await unlock(second, "0000");
     await expect(second.getByRole("alert")).toContainText("PIN");
-    await keypad(second);
-    await button(second, "Unlock").click();
+    await unlock(second);
     await name(second, "Nina");
 
     await button(page, "Feed").click();
@@ -148,7 +163,7 @@ test("a new household, invite, live combined log and author-only edits", async (
     await button(second, /Household and profile/).click();
     await button(second, "Sign out").click();
     await button(second, "Sign out").click();
-    await expect(button(second, "Join a household")).toBeVisible();
+    await expect(button(second, "Unlock")).toBeVisible();
     await second.goto(url);
     await expect(button(second, "Unlock")).toBeVisible();
     await expect(second.getByText("All tucked in")).toHaveCount(0);
@@ -157,7 +172,280 @@ test("a new household, invite, live combined log and author-only edits", async (
   }
 });
 
-test("an interrupted first setup keeps the name and portrait while rechecking the PIN", async ({
+test("a member can resume after the PIN or forget just their profile", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  await page.goto("/h/" + slug);
+  const signOut = async (person: string) => {
+    await button(page, "Household and profile, " + person).click();
+    await button(page, "Sign out").click();
+    await expect(page.getByRole("checkbox", { name: "Remember me on this device" })).toBeChecked();
+    await button(page, "Sign out").click();
+    await expect(button(page, "Unlock")).toBeVisible();
+  };
+  await button(page, "Note").click();
+  await page.getByRole("textbox").fill("Back to sleep");
+  await button(page, "Done").click();
+  await signOut("Matt");
+  await page.goto("/");
+  await expect(button(page, "Unlock")).toBeVisible();
+  await expect(page.getByText(/Matt|Back to sleep/)).toHaveCount(0);
+  await unlock(page);
+  await expect(button(page, "Continue as Matt")).toBeVisible();
+  await expect(page.getByText("Back to sleep")).toHaveCount(0);
+  await audit(page);
+  await button(page, "Someone else").click();
+  await name(page, "Dee");
+  await expect(button(page, /Edit Note/)).toHaveCount(0);
+  await signOut("Dee");
+  await unlock(page);
+  await button(page, "Forget Dee on this device").click();
+  await button(page, "Forget profile").click();
+  await expect(button(page, "Continue as Dee")).toHaveCount(0);
+  await button(page, "Continue as Matt").click();
+  await button(page, /Edit Note/).click();
+  await expect(page.getByRole("textbox")).toHaveValue("Back to sleep");
+  await page.getByRole("textbox").fill("Asleep");
+  await button(page, "Done").click();
+  await expect(page.getByRole("listitem")).toContainText("Asleep");
+  await signOut("Matt");
+  await unlock(page);
+  await button(page, "Forget me on this device").click();
+  await button(page, "Forget profile").click();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await expect(button(page, "Continue as Matt")).toHaveCount(0);
+});
+
+test("a stale onboarding tab cannot overwrite a profile resumed in another tab", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  const path = "/h/" + slug;
+  await page.goto(path);
+  await button(page, "Household and profile, Matt").click();
+  await button(page, "Sign out").click();
+  await button(page, "Sign out").click();
+  await unlock(page);
+  await button(page, "Someone else").click();
+  await page.getByLabel("Your name").fill("Dee");
+
+  const second = await context.newPage();
+  await second.goto(path);
+  await button(second, "Continue as Matt").click();
+  await expect(button(second, "Household and profile, Matt")).toBeVisible();
+
+  await page.bringToFront();
+  const submitted = page.waitForResponse("**/profile");
+  await button(page, "Done").click();
+  expect((await submitted).status()).toBe(409);
+  await expect(page.getByRole("alert")).toContainText("profile changed");
+  await second.reload();
+  await expect(button(second, "Household and profile, Matt")).toBeVisible();
+});
+
+test("languages belong to members, including preview, cancel, the calendar and a shared entry", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  await page.goto("/h/" + slug);
+  const second = await browser.newContext({
+    baseURL,
+    viewport: { width: 320, height: 568 },
+    locale: "fr-FR",
+    timezoneId: "America/New_York",
+  });
+  try {
+    const guest = await second.newPage();
+    const pick = (name: string) => guest.getByRole("radio", { name, exact: true }).click();
+    await guest.goto("/h/" + slug);
+    await unlock(guest);
+    await expect(guest.getByRole("radio", { name: "English" })).toBeChecked();
+    await guest.getByLabel("Your name").fill("Léa");
+    await pick("Español");
+    await expect(guest.getByRole("heading", { name: "¿Quién anota?" })).toBeVisible();
+    await expect(guest.getByLabel("Tu nombre")).toHaveValue("Léa");
+    await audit(guest);
+    await button(guest, "Listo").click();
+    await button(guest, "Toma").click();
+    await button(guest, "Fórmula").click();
+    await button(guest, "Cambio").click();
+    await button(guest, "Pipí").click();
+    await expect(guest.getByRole("spinbutton")).toHaveCount(2);
+    await expect(guest.getByRole("spinbutton", { name: "Hora", exact: true })).toHaveAttribute(
+      "aria-valuemax",
+      "23",
+    );
+    await guest.locator(".cr-date-trigger").click();
+    await expect(button(guest, "Mes anterior")).toBeVisible();
+    await guest.keyboard.press("Escape");
+    await guest.getByRole("textbox").fill("Se durmió");
+    await button(guest, "Listo").click();
+    await expect(guest.getByRole("listitem")).toContainText("Fórmula · Pipí");
+    await expect(page.getByRole("listitem")).toContainText("Formula · Wet");
+    await expect(page.getByRole("listitem")).toContainText("Se durmió");
+    await guest.reload();
+    await expect(guest.locator("html")).toHaveAttribute("lang", "es");
+    const edit = async () => {
+      await button(guest, "Hogar y perfil, Léa").click();
+      await button(guest, "Editar perfil").click();
+    };
+    await edit();
+    await pick("Français");
+    await expect(guest.getByRole("dialog", { name: "Votre profil" })).toBeVisible();
+    await guest.getByLabel("Votre prénom").fill("\u202e");
+    await button(guest, "Enregistrer").click();
+    await expect(guest.getByRole("alert")).toHaveText("Vérifiez les informations et réessayez.");
+    await button(guest, "Fermer").click();
+    await expect(guest.locator("html")).toHaveAttribute("lang", "es");
+    await edit();
+    await pick("Русский");
+    await button(guest, "Сохранить").click();
+    await expect(button(guest, "Кормление")).toBeVisible();
+    await guest.reload();
+    await expect(guest.locator("html")).toHaveAttribute("lang", "ru");
+    await expect(guest.getByRole("listitem")).toContainText("Смесь · Моча");
+    const labels = guest.locator(".quick button > span");
+    await expect(labels).toHaveCount(3);
+    expect(
+      await labels.evaluateAll((elements) =>
+        elements.every((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length === 1;
+        }),
+      ),
+    ).toBe(true);
+    await pick("Неделя");
+    await expect(button(guest, "Сегодня, 1 кормление, 1 смена, 1 заметка")).toBeVisible();
+    await expect(guest.locator(".week-row")).toHaveCount(7);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(button(page, "Feed")).toBeVisible();
+  } finally {
+    await second.close();
+  }
+});
+
+test("cancelling or lacking passkey support leaves the existing profile usable", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const origin = baseURL!.replace("127.0.0.1", "localhost");
+  const slug = await create(context, origin);
+  await page.goto(origin + "/h/" + slug);
+  // Exercise both platform outcomes without prompting for a real credential.
+  await page.evaluate(() => {
+    if (!window.PublicKeyCredential)
+      Object.defineProperty(window, "PublicKeyCredential", { value: class {}, configurable: true });
+    Object.defineProperty(navigator, "credentials", {
+      value: {
+        create: async () => {
+          throw new DOMException("Cancelled", "NotAllowedError");
+        },
+      },
+    });
+  });
+  await button(page, "Household and profile, Matt").click();
+  await button(page, "Add a passkey").click();
+  await button(page, "Add a passkey").click();
+  await expect(page.getByRole("alert")).toContainText("cancelled");
+  await page.evaluate(() =>
+    Object.defineProperty(window, "PublicKeyCredential", { value: undefined }),
+  );
+  await button(page, "Add a passkey").click();
+  await expect(page.getByRole("alert")).toContainText("aren’t available");
+  await button(page, "Cancel").click();
+  await page.reload();
+  await button(page, "Household and profile, Matt").click();
+  await expect(button(page, "Add a passkey")).toBeVisible();
+});
+
+test("a passkey protects a remembered profile and restores it on a fresh device", async ({
+  page,
+  context,
+  browserName,
+  baseURL,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "The virtual WebAuthn authenticator uses Chromium's DevTools protocol.",
+  );
+  // A DNS name is required as the WebAuthn relying party ID.
+  const origin = baseURL!.replace("127.0.0.1", "localhost");
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  const slug = await create(context, origin);
+  const url = origin + "/h/" + slug;
+  const api = origin + "/api/h/" + slug;
+  const identity = async () => {
+    const response = await context.request.get(api + "?include=profile");
+    const state = parse(stateSchema, await response.json());
+    if (state.state !== "ready") throw new Error("Expected a signed-in member");
+    return state.me;
+  };
+  const account = button(page, "Household and profile, Matt");
+  const signOut = async () => {
+    await account.click();
+    await button(page, "Sign out").click();
+    await button(page, "Sign out").click();
+    await expect(button(page, "Unlock")).toBeVisible();
+  };
+  await page.goto(url);
+  const before = await identity();
+  await account.click();
+  await button(page, "Add a passkey").click();
+  await button(page, "Add a passkey").click();
+  await expect(button(page, "Remove passkey")).toBeVisible();
+  await button(page, "Close").click();
+  await signOut();
+  await unlock(page);
+  await expect(button(page, "Continue as Matt")).toBeVisible();
+  const withoutKey = await context.request.post(api + "/resume", {
+    headers: { Origin: origin },
+    data: { id: before.id },
+  });
+  expect(withoutKey.status()).toBe(403);
+  expect(await withoutKey.json()).toMatchObject({ code: "passkeyRequired" });
+  await button(page, "Continue as Matt").click();
+  await expect(account).toBeVisible();
+  expect(await identity()).toMatchObject({ id: before.id, passkey: true });
+  await signOut();
+  await context.clearCookies();
+  await page.goto(url);
+  await unlock(page);
+  await expect(button(page, "Use a passkey")).toBeVisible();
+  await expect(button(page, "Continue as Matt")).toHaveCount(0);
+  await button(page, "Use a passkey").click();
+  await expect(account).toBeVisible();
+  expect(await identity()).toMatchObject({ id: before.id, passkey: true });
+  await account.click();
+  await button(page, "Remove passkey").click();
+  await button(page, "Remove passkey").click();
+  await expect(button(page, "Add a passkey")).toBeVisible();
+  expect(await identity()).toMatchObject({ id: before.id, passkey: false });
+});
+
+test("interrupted setup keeps the name, portrait and language while rechecking the PIN", async ({
   page,
   context,
   baseURL,
@@ -165,21 +453,28 @@ test("an interrupted first setup keeps the name and portrait while rechecking th
   const slug = await create(context, baseURL!);
   await context.clearCookies();
   await page.goto("/h/" + slug);
-  await keypad(page);
-  await button(page, "Unlock").click();
+  await unlock(page);
   await page.getByLabel("Your name").fill("Nina");
   await button(page, "Shuffle").click();
-  const face = button(page, "Edit portrait");
+  await page.getByRole("radio", { name: "Français" }).click();
+  const face = button(page, "Modifier le portrait");
   const design = await face.innerHTML();
   await context.clearCookies();
-  await button(page, "Done").click();
-  await expect(button(page, "Unlock")).toBeVisible();
-  await keypad(page);
-  await button(page, "Unlock").click();
-  await expect(page.getByLabel("Your name")).toHaveValue("Nina");
+  await button(page, "Terminé").click();
+  await expect(button(page, "Déverrouiller")).toBeVisible();
+  await unlock(page, pin, "Déverrouiller");
+  await expect(page.getByLabel("Votre prénom")).toHaveValue("Nina");
   expect(await face.innerHTML()).toEqual(design);
-  await button(page, "Done").click();
-  await expect(button(page, /Household and profile, Nina/)).toBeVisible();
+  await button(page, "Terminé").click();
+  await expect(button(page, "Foyer et profil, Nina")).toBeVisible();
+  await page.reload();
+  await button(page, "Foyer et profil, Nina").click();
+  await button(page, "Déconnexion").click();
+  await button(page, "Déconnexion").click();
+  await unlock(page);
+  await button(page, "Continuer en tant que Nina").click();
+  await expect(button(page, "Repas")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 });
 
 test("customizing a Crayons portrait is optional, reversible and persistent", async ({

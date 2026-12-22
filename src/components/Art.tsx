@@ -9,7 +9,6 @@ import note from "../art/note.webp";
 
 const art = { feed, change, note };
 export type Kind = keyof typeof art;
-export const labels = { feed: "Feed", change: "Change", note: "Note" };
 export const kinds: Kind[] = ["feed", "change", "note"];
 
 export function Doodle({ kind }: { kind: Kind }) {

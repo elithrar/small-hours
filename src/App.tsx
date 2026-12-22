@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { slugPattern, type HouseholdState } from "../shared/model";
+import { I18n, type ErrorKey } from "./i18n";
 import { ApiError, reason, snapshot } from "./api";
 import { Introduce, Welcome } from "./Setup";
 import { PinPad } from "./components/PinPad";
@@ -39,7 +40,7 @@ function Household({ route: { slug, unlocked }, back }: { route: Route; back: ()
   const [state, setState] = useState<HouseholdState | { state: "locked" } | null>(
     unlocked ? { state: "profile" } : null,
   );
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ErrorKey | "">("");
   const day = useRef<string | undefined>(undefined);
   const seq = useRef(0);
 
@@ -103,19 +104,41 @@ function Household({ route: { slug, unlocked }, back }: { route: Route; back: ()
     void refresh();
   }
 
+  function loadHome() {
+    setState(null);
+    go();
+  }
+
+  function signedOut(remember: boolean) {
+    // A delayed response or offline retry must never restore the old log.
+    seq.current++;
+    day.current = undefined;
+    setError("");
+    if (remember) setState({ state: "locked" });
+    else back();
+  }
+
   if (!state) return <Waiting error={error} retry={refresh} back={back} />;
-  if (state.state === "locked")
-    return <PinPad slug={slug} back={back} unlock={() => setState({ state: "profile" })} />;
+  if (state.state === "locked") return <PinPad slug={slug} back={back} unlock={loadHome} />;
   if (state.state === "profile")
     return (
-      <Introduce
-        slug={slug}
-        back={back}
-        done={() => {
-          setState(null);
-          go();
-        }}
-      />
+      <I18n
+        key="setup"
+        saved={state.remembered?.length === 1 ? state.remembered[0]?.language : undefined}
+      >
+        <Introduce setup={state} slug={slug} back={back} done={loadHome} />
+      </I18n>
     );
-  return <Journal slug={slug} log={state} go={go} refresh={refresh} error={error} back={back} />;
+  return (
+    <I18n key={state.me.id} saved={state.me.language}>
+      <Journal
+        slug={slug}
+        log={state}
+        go={go}
+        refresh={refresh}
+        error={error}
+        signedOut={signedOut}
+      />
+    </I18n>
+  );
 }

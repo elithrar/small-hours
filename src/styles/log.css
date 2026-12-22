@@ -122,6 +122,9 @@
   isolation: isolate;
   background-color: transparent;
 }
+.quick:lang(ru) .cr-button[data-variant] {
+  font-size: clamp(0.94rem, 4.6vw, 1.45rem);
+}
 .quick .cr-button::before {
   content: "";
   position: absolute;
@@ -359,6 +362,9 @@
 .week-heading {
   font-size: 1.08rem;
 }
+.week:lang(ru) :is(.week-heading, .week-row.cr-button[data-variant]) {
+  grid-template-columns: 1.24fr 1.28fr 0.91fr 1fr 1.08rem;
+}
 .week-heading .doodle {
   width: 1.75rem;
   margin: 0 auto;
@@ -417,6 +423,15 @@
   }
   .quick-actions {
     gap: 0.55rem;
+  }
+  .quick:lang(ru) .relative {
+    font-size: 0.98rem;
+  }
+  .tally:lang(ru) {
+    gap: 0.65rem;
+  }
+  .week .week-heading:lang(ru) {
+    font-size: 0.87rem;
   }
   .week-heading,
   .week-row.cr-button[data-variant] {

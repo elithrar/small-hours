@@ -9,9 +9,10 @@ import {
   Text,
 } from "crayons.css";
 import { useEffect, useState } from "react";
-import { FIRST_DAY, clockAt, dateLabel, elapsed, shift } from "../shared/date";
+import { FIRST_DAY, clockAt, shift } from "../shared/date";
 import type { Entry, Logbook } from "../shared/model";
-import { Dawn, Doodle, kinds, labels, Portrait, Wordmark, type Kind } from "./components/Art";
+import { useI18n, type ErrorKey } from "./i18n";
+import { Dawn, Doodle, kinds, Portrait, Wordmark, type Kind } from "./components/Art";
 import { HouseholdSheet } from "./components/HouseholdSheet";
 import { Tally, Timeline } from "./components/Timeline";
 import { Week } from "./components/Week";
@@ -22,29 +23,12 @@ type Props = {
   log: Logbook;
   go: (day?: string) => void;
   refresh: () => void;
-  error: string;
-  back: () => void;
+  error: ErrorKey | "";
+  signedOut: (remember: boolean) => void;
 };
 
-function range(end: string) {
-  const start = shift(end, -6);
-  const month = end.slice(0, 7) !== start.slice(0, 7);
-  return (
-    dateLabel(start, { month: "short", day: "numeric" }) +
-    " – " +
-    dateLabel(end, { month: month ? "short" : undefined, day: "numeric" })
-  );
-}
-
-function periodLabel(log: Logbook, week: boolean) {
-  const { today, end } = log;
-  if (week) return range(end);
-  if (today === end) return "Today";
-  if (end === shift(today, -1)) return "Yesterday";
-  return dateLabel(end, { weekday: "long" });
-}
-
-export function Journal({ slug, log, go, refresh, error, back }: Props) {
+export function Journal({ slug, log, go, refresh, error, signedOut }: Props) {
+  const { t, date, range, elapsed } = useI18n();
   const [mode, setMode] = useState<"day" | "week">("day");
   const [account, setAccount] = useState(false);
   const [editor, setEditor] = useState<Entry | Kind>();
@@ -52,6 +36,14 @@ export function Journal({ slug, log, go, refresh, error, back }: Props) {
   const [online, setOnline] = useState(navigator.onLine);
   const week = mode === "week";
   const current = log.end === log.today;
+  const start = shift(log.end, -6);
+  const heading = week
+    ? range(start, log.end)
+    : current
+      ? t.today
+      : log.end === shift(log.today, -1)
+        ? t.yesterday
+        : date(log.end, { weekday: "long" });
   const entries = log.entries.filter((entry) => entry.day === log.end);
   const last = {
     feed: log.lastFeed,
@@ -91,20 +83,15 @@ export function Journal({ slug, log, go, refresh, error, back }: Props) {
   return (
     <main className="journal">
       <header className="masthead">
-        <Button
-          variant="ghost"
-          className="brand"
-          aria-label="Small Hours, go to today"
-          onClick={() => choose()}
-        >
+        <Button variant="ghost" className="brand" aria-label={t.goToday} onClick={() => choose()}>
           <Dawn />
           <Wordmark />
         </Button>
         <SegmentedControl
-          aria-label="View"
+          aria-label={t.view}
           options={[
-            { value: "day", label: "Day" },
-            { value: "week", label: "Week" },
+            { value: "day", label: t.day },
+            { value: "week", label: t.week },
           ]}
           sketchIn
           value={mode}
@@ -112,7 +99,7 @@ export function Journal({ slug, log, go, refresh, error, back }: Props) {
         />
         <Button
           variant="ghost"
-          aria-label={"Household and profile, " + log.me.name}
+          aria-label={t.profileLabel(log.me.name)}
           className="profile"
           onClick={() => setAccount(true)}
         >
@@ -123,30 +110,32 @@ export function Journal({ slug, log, go, refresh, error, back }: Props) {
       <Separator />
       {(!online || error) && (
         <div className="connection" role="status">
-          <Text>{online ? error : "Offline · Entries may be out of date."}</Text>
+          <Text>{online && error ? t.errors[error] : t.offline}</Text>
           {online && (
             <Button variant="outline" size="sm" onClick={refresh}>
-              Retry
+              {t.retry}
             </Button>
           )}
         </div>
       )}
-      <nav className="day-nav" aria-label={week ? "Browse weeks" : "Browse days"}>
+      <nav className="day-nav" aria-label={week ? t.browseWeeks : t.browseDays}>
         <IconButton
           variant="outline"
           icon="chevron-left"
-          aria-label={"Previous " + mode}
+          aria-label={week ? t.previousWeek : t.previousDay}
           disabled={previous < FIRST_DAY}
           onClick={() => go(previous)}
         />
         <div aria-live="polite" className="date-title">
           <Heading level={1}>
-            <Highlight>{periodLabel(log, week)}</Highlight>
+            <Highlight>{heading}</Highlight>
           </Heading>
           <Text>
             {week
-              ? log.end.slice(0, 4)
-              : dateLabel(log.end, {
+              ? start.slice(0, 4) === log.end.slice(0, 4)
+                ? log.end.slice(0, 4)
+                : start.slice(0, 4) + "–" + log.end.slice(0, 4)
+              : date(log.end, {
                   weekday: log.end >= shift(log.today, -1) ? "long" : undefined,
                   month: "short",
                   day: "numeric",
@@ -157,7 +146,7 @@ export function Journal({ slug, log, go, refresh, error, back }: Props) {
         <IconButton
           variant="outline"
           icon="chevron-right"
-          aria-label={"Next " + mode}
+          aria-label={week ? t.nextWeek : t.nextDay}
           disabled={current}
           onClick={() => go(next >= log.today ? undefined : next)}
         />
@@ -165,14 +154,14 @@ export function Journal({ slug, log, go, refresh, error, back }: Props) {
       {!current && (
         <Button className="go-today" variant="ghost" size="sm" onClick={() => go()}>
           <Icon name="undo" />
-          Back to today
+          {t.backToToday}
         </Button>
       )}
       {week ? (
         <Week log={log} choose={choose} />
       ) : (
         <>
-          <div className="quick-actions" role="group" aria-label="Log an entry">
+          <div className="quick-actions" role="group" aria-label={t.logEntry}>
             {kinds.map((kind) => {
               const time = last[kind];
               return (
@@ -183,14 +172,14 @@ export function Journal({ slug, log, go, refresh, error, back }: Props) {
                     onClick={() => setEditor(kind)}
                   >
                     <Doodle kind={kind} />
-                    <span>{labels[kind]}</span>
+                    <span>{t[kind]}</span>
                   </Button>
                   {current && time && <span className="relative">{elapsed(time, now)}</span>}
                 </div>
               );
             })}
           </div>
-          <section className="day-log" aria-label="Daily log">
+          <section className="day-log" aria-label={t.dailyLog}>
             {entries.length > 0 ? (
               <>
                 <Tally entries={entries} />
@@ -199,15 +188,11 @@ export function Journal({ slug, log, go, refresh, error, back }: Props) {
             ) : (
               <div className="empty">
                 <Separator />
-                <Heading level={2}>
-                  {current ? "Nothing logged yet" : "No entries this day"}
-                </Heading>
-                <Text>
-                  {current ? "Tap a drawing to add an entry." : "You can still add an entry above."}
-                </Text>
+                <Heading level={2}>{current ? t.emptyToday : t.emptyDay}</Heading>
+                <Text>{current ? t.tapDrawing : t.addAbove}</Text>
                 {current && (
                   <Button variant="outline" onClick={() => setAccount(true)}>
-                    <Icon name="plus" /> Invite someone
+                    <Icon name="plus" /> {t.invite}
                   </Button>
                 )}
               </div>
@@ -234,7 +219,7 @@ export function Journal({ slug, log, go, refresh, error, back }: Props) {
           log={log}
           close={() => setAccount(false)}
           refresh={refresh}
-          back={back}
+          signedOut={signedOut}
         />
       )}
     </main>

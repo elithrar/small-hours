@@ -47,20 +47,3 @@ export function instant(clock: Clock, zone: string, original: number): number | 
 export function two(n: number) {
   return String(n).padStart(2, "0");
 }
-
-export function dateLabel(day: string, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(new Date(day));
-}
-
-export function timeLabel(at: number, zone: string) {
-  const { hour, minute } = clockAt(at, zone);
-  return (hour % 12 || 12) + ":" + two(minute) + (hour < 12 ? " am" : " pm");
-}
-
-export function elapsed(at: number, now: number) {
-  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return minutes + "m ago";
-  if (minutes >= 1440) return Math.floor(minutes / 1440) + "d ago";
-  return Math.floor(minutes / 60) + "h " + (minutes % 60 ? (minutes % 60) + "m " : "") + "ago";
-}

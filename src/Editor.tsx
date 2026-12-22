@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import { FIRST_DAY, clockAt, instant } from "../shared/date";
 import { NOTE_LIMIT, type Draft, type Entry, type Logbook } from "../shared/model";
+import { useI18n, type ErrorKey } from "./i18n";
 import { reason, remove, save } from "./api";
 import { Doodle, type Kind } from "./components/Art";
 import { ErrorMessage } from "./components/Feedback";
@@ -26,6 +27,7 @@ type Props = {
 };
 
 export function Editor({ slug, log, target, close, done }: Props) {
+  const { t, language } = useI18n();
   const existing = typeof target === "string" ? undefined : target;
   const { zone } = log;
   const [id] = useState(() => existing?.id ?? crypto.randomUUID());
@@ -43,7 +45,7 @@ export function Editor({ slug, log, target, close, done }: Props) {
   const [poop, setPoop] = useState(existing?.change === "poop" || existing?.change === "both");
   const [note, setNote] = useState(existing?.note ?? "");
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ErrorKey | "">("");
   const [busy, setBusy] = useState(false);
 
   const hasContent = feeding || changing || !!note.trim();
@@ -53,7 +55,7 @@ export function Editor({ slug, log, target, close, done }: Props) {
     if (busy || !hasContent) return;
     const when = instant(clock, zone, at);
     if (when === null) {
-      setError("That time is skipped by daylight saving. Choose another time.");
+      setError("skippedTime");
       return;
     }
     const draft: Draft = {
@@ -74,7 +76,7 @@ export function Editor({ slug, log, target, close, done }: Props) {
     setBusy(true);
     setError("");
     try {
-      await save(slug, existing ? { ...draft, revision: existing.revision } : draft);
+      await save(slug, existing ? { ...draft, revision: existing.revision } : draft, log.me.id);
       done(clock.day);
     } catch (error) {
       setError(reason(error));
@@ -86,7 +88,7 @@ export function Editor({ slug, log, target, close, done }: Props) {
     if (!existing || busy) return;
     setBusy(true);
     try {
-      await remove(slug, { id, revision: existing.revision });
+      await remove(slug, { id, revision: existing.revision }, log.me.id);
       done(log.end);
     } catch (error) {
       setError(reason(error));
@@ -96,27 +98,22 @@ export function Editor({ slug, log, target, close, done }: Props) {
 
   if (deleting)
     return (
-      <Sheet title="Delete this entry?" busy={busy} close={() => setDeleting(false)}>
-        <Text>This removes it for everyone in your household.</Text>
+      <Sheet title={t.confirmDelete} busy={busy} close={() => setDeleting(false)}>
+        <Text>{t.deleteHint}</Text>
         <ErrorMessage message={error} />
         <div className="sheet-actions">
           <Button disabled={busy} variant="outline" onClick={() => setDeleting(false)}>
-            Cancel
+            {t.cancel}
           </Button>
           <Button color="red" loading={busy} onClick={() => void erase()}>
-            Delete
+            {t.delete}
           </Button>
         </div>
       </Sheet>
     );
 
   return (
-    <Sheet
-      className="editor"
-      title={existing ? "Edit entry" : "New entry"}
-      close={close}
-      busy={busy}
-    >
+    <Sheet className="editor" title={existing ? t.editEntry : t.newEntry} close={close} busy={busy}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -131,15 +128,15 @@ export function Editor({ slug, log, target, close, done }: Props) {
               aria-pressed={feeding}
               onClick={() => setFeeding(!feeding)}
             >
-              <Doodle kind="feed" /> Feed
+              <Doodle kind="feed" /> {t.feed}
             </Button>
             {feeding && (
-              <div className="options" role="group" aria-label="Feeding details">
+              <div className="options" role="group" aria-label={t.feedDetails}>
                 <ToggleButton color="blue" pressed={breast} onPressedChange={setBreast}>
-                  Breast
+                  {t.breast}
                 </ToggleButton>
                 <ToggleButton color="blue" pressed={formula} onPressedChange={setFormula}>
-                  Formula
+                  {t.formula}
                 </ToggleButton>
               </div>
             )}
@@ -151,15 +148,15 @@ export function Editor({ slug, log, target, close, done }: Props) {
               aria-pressed={changing}
               onClick={() => setChanging(!changing)}
             >
-              <Doodle kind="change" /> Change
+              <Doodle kind="change" /> {t.change}
             </Button>
             {changing && (
-              <div className="options" role="group" aria-label="Change details">
+              <div className="options" role="group" aria-label={t.changeDetails}>
                 <ToggleButton color="teal" pressed={wet} onPressedChange={setWet}>
-                  Wet
+                  {t.wet}
                 </ToggleButton>
                 <ToggleButton color="teal" pressed={poop} onPressedChange={setPoop}>
-                  Poop
+                  {t.poop}
                 </ToggleButton>
               </div>
             )}
@@ -167,20 +164,32 @@ export function Editor({ slug, log, target, close, done }: Props) {
         </div>
         <div className="when">
           <DatePicker
-            label="Date"
+            label={t.date}
+            placeholder={t.date}
+            locale={language}
             min={FIRST_DAY}
             max={clockAt(Date.now(), zone).day}
             color="blue"
             value={clock.day}
-            labels={{ clear: "Reset date", today: isAway ? "Local today" : "Today" }}
+            labels={{
+              clear: t.resetDate,
+              today: isAway ? t.localToday : t.today,
+              previousMonth: t.previousMonth,
+              nextMonth: t.nextMonth,
+              close: t.close,
+            }}
             onValueChange={(day) =>
               setClock((current) => ({ ...current, day: day || initialTime.day }))
             }
           />
           <TimeWheel clock={clock} update={setClock} />
         </div>
-        {isAway && <Text className="zone">Household time · {zone.replaceAll("_", " ")}</Text>}
-        <Field color="purple" label={feeding || changing ? "Notes (optional)" : "Note"}>
+        {isAway && (
+          <Text className="zone">
+            {t.householdTime} · {zone.replaceAll("_", " ")}
+          </Text>
+        )}
+        <Field color="purple" label={feeding || changing ? t.optionalNotes : t.note}>
           <Textarea
             autoFocus={target === "note"}
             rows={2}
@@ -193,7 +202,7 @@ export function Editor({ slug, log, target, close, done }: Props) {
         <div className="save-actions">
           {existing && (
             <IconButton
-              aria-label="Delete entry"
+              aria-label={t.deleteEntry}
               icon="trash"
               color="red"
               disabled={busy}
@@ -202,7 +211,7 @@ export function Editor({ slug, log, target, close, done }: Props) {
           )}
           <Button type="submit" size="lg" loading={busy} disabled={!hasContent}>
             <Icon name="check" />
-            Done
+            {t.done}
           </Button>
         </div>
       </form>

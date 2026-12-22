@@ -1,6 +1,7 @@
 import { AvatarBuilder, Button, Icon } from "crayons.css";
 import { useState } from "react";
 import { avatarSchema, type Avatar } from "../../shared/avatar";
+import { useI18n } from "../i18n";
 import { Portrait } from "./Art";
 import { Sheet } from "./Sheet";
 
@@ -31,14 +32,15 @@ export function newPortrait(): Avatar {
 type Props = { value: Avatar; change: (value: Avatar) => void; disabled: boolean };
 
 export function PortraitPicker({ value, change, disabled }: Props) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<Avatar>();
   return (
-    <div className="portraits" role="group" aria-label="Your portrait">
+    <div className="portraits" role="group" aria-label={t.yourPortrait}>
       <Button
         variant="ghost"
         className="face-button"
         onClick={() => setDraft(value)}
-        aria-label="Edit portrait"
+        aria-label={t.editPortrait}
         disabled={disabled}
       >
         <Portrait avatar={value} />
@@ -50,15 +52,15 @@ export function PortraitPicker({ value, change, disabled }: Props) {
           onClick={() => change(newPortrait())}
           disabled={disabled}
         >
-          <Icon name="shuffle" /> Shuffle
+          <Icon name="shuffle" /> {t.shuffle}
         </Button>
         <Button variant="outline" size="sm" onClick={() => setDraft(value)} disabled={disabled}>
-          <Icon name="pencil" /> Customize
+          <Icon name="pencil" /> {t.customize}
         </Button>
       </div>
       {draft && (
-        <Sheet title="Your portrait" className="portrait-editor" close={() => setDraft(undefined)}>
-          <AvatarBuilder value={draft} onValueChange={setDraft} color="yellow" />
+        <Sheet title={t.yourPortrait} className="portrait-editor" close={() => setDraft(undefined)}>
+          <AvatarBuilder lang="en" value={draft} onValueChange={setDraft} color="yellow" />
           <div className="save-actions">
             <Button
               onClick={() => {
@@ -68,7 +70,7 @@ export function PortraitPicker({ value, change, disabled }: Props) {
               type="button"
               size="lg"
             >
-              <Icon name="check" /> Use portrait
+              <Icon name="check" /> {t.usePortrait}
             </Button>
           </div>
         </Sheet>

@@ -2,6 +2,7 @@ import { Crayons, Paper } from "crayons.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "crayons.css/styles.css";
+import "@fontsource/pangolin/cyrillic-400.css";
 import "./styles/base.css";
 import "./styles/setup.css";
 import "./styles/log.css";

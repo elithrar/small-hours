@@ -51,6 +51,13 @@
   font-size: 1rem;
   user-select: all;
 }
+.remember {
+  display: grid;
+  gap: 0.8rem;
+}
+.household .passkey {
+  margin-bottom: 0.55rem;
+}
 .member,
 .house-options {
   display: flex;
@@ -59,11 +66,16 @@
   justify-content: space-between;
 }
 .member {
-  margin: 1.2rem 0;
+  margin: 1.2rem 0 0.6rem;
+  flex-wrap: wrap;
 }
 .member h3.cr-heading {
-  flex: 1;
+  flex: 1 1 4rem;
+  overflow-wrap: anywhere;
   font-size: 1.35rem;
+}
+.member .cr-button {
+  margin-left: auto;
 }
 .member .portrait {
   width: 2.9rem;
@@ -173,6 +185,9 @@
   user-select: none;
   -webkit-user-select: none;
   color: var(--cr-ink);
+}
+.time-wheel[data-hour12="false"] {
+  grid-template-columns: 1fr 4px 1fr;
 }
 .time-wheel::before {
   z-index: -1;

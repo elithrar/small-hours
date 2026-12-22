@@ -1,10 +1,12 @@
 import { Button, Icon } from "crayons.css";
 import type { Logbook } from "../../shared/model";
-import { dateLabel, shift } from "../../shared/date";
+import { useI18n } from "../i18n";
+import { shift } from "../../shared/date";
 import { Doodle } from "./Art";
 import { Tally } from "./Timeline";
 
 export function Week({ log, choose }: { log: Logbook; choose: (day: string) => void }) {
+  const { t, count, date } = useI18n();
   const days = Array.from({ length: 7 }, (_, i) => {
     const day = shift(log.end, i - 6);
     const entries = log.entries.filter((e) => e.day === day);
@@ -17,7 +19,7 @@ export function Week({ log, choose }: { log: Logbook; choose: (day: string) => v
   });
   const peak = Math.max(1, ...days.flatMap((day) => [day.feeds, day.changes]));
   return (
-    <section className="week" aria-label="Weekly totals">
+    <section className="week" aria-label={t.weeklyTotals}>
       <Tally entries={log.entries} />
       <svg viewBox="0 0 350 90" className="trends" aria-hidden="true">
         {days.map(({ day }, i) => (
@@ -58,36 +60,38 @@ export function Week({ log, choose }: { log: Logbook; choose: (day: string) => v
       </svg>
       <div className="weekdays" aria-hidden="true">
         {days.map(({ day }) => (
-          <span key={day}>{dateLabel(day, { weekday: "short" })}</span>
+          <span key={day}>{date(day, { weekday: "short" })}</span>
         ))}
       </div>
       <div className="week-heading" aria-hidden="true">
-        <span>Day</span>
+        <span>{t.day}</span>
         <span className="feeds">
           <Doodle kind="feed" />
-          Feeds
+          {t.feeds}
         </span>
         <span className="changes">
           <Doodle kind="change" />
-          Changes
+          {t.changes}
         </span>
         <span>
           <Doodle kind="note" />
-          Notes
+          {t.notes}
         </span>
       </div>
       {days.toReversed().map(({ day, feeds, changes, notes }) => {
-        const label =
-          day === log.today ? "Today" : dateLabel(day, { month: "short", day: "numeric" });
+        const label = day === log.today ? t.today : date(day);
         return (
           <Button
             variant="ghost"
             className="week-row"
             key={day}
             onClick={() => choose(day)}
-            aria-label={
-              label + ", " + feeds + " feeds, " + changes + " changes, " + notes + " notes"
-            }
+            aria-label={[
+              label,
+              count("feed", feeds),
+              count("change", changes),
+              count("note", notes),
+            ].join(", ")}
           >
             <span>{label}</span>
             <span>{feeds}</span>
