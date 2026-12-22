@@ -16,7 +16,7 @@ export function newPortrait(): Avatar {
     skinTone: pick(traits.skinTone.options),
     cheeks: pick(["blush", "freckles", "rosy", "none"]),
     hair: pick(traits.hair.options),
-    hairColor: pick(["black", "espresso", "chestnut", "ginger", "blond", "silver"]),
+    hairColor: pick(["black", "softBlack", "espresso", "chestnut", "ginger", "blond", "silver"]),
     beard: Math.random() < 0.2 ? pick(traits.beard.options) : "none",
     eyes: pick(["bright", "dots", "happy", "wink"]),
     brows: pick(traits.brows.wrapped.options),

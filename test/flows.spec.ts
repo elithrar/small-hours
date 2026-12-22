@@ -197,8 +197,8 @@ test("customizing a Crayons portrait is optional, reversible and persistent", as
   const picker = page.getByRole("dialog", { name: "Your portrait", exact: true });
   const chooseHair = async () => {
     await picker.getByRole("tab", { name: "Hair" }).click();
-    await picker.getByRole("radio", { name: "Side braid", exact: true }).click();
-    await picker.getByRole("radio", { name: "Purple", exact: true }).click();
+    await picker.getByRole("radio", { name: "Curly bob", exact: true }).click();
+    await picker.getByRole("radio", { name: "Soft black", exact: true }).click();
   };
   await chooseHair();
   await picker.getByRole("button", { name: "Close", exact: true }).click();
@@ -212,7 +212,8 @@ test("customizing a Crayons portrait is optional, reversible and persistent", as
   await expect(picker.getByRole("radio", { name: "Natural", exact: true })).toBeChecked();
   await picker.getByRole("radio", { name: "One raised" }).click();
   await picker.getByRole("tab", { name: "Extras" }).click();
-  await picker.getByRole("radio", { name: "Bow tie" }).click();
+  await picker.getByRole("radio", { name: "Slim shades" }).click();
+  await picker.getByRole("radio", { name: "Linen blouse" }).click();
   await expect(picker.getByRole("img", { name: "Avatar preview" })).toBeVisible();
   await audit(page);
   await button(page, "Use portrait").click();
@@ -223,12 +224,13 @@ test("customizing a Crayons portrait is optional, reversible and persistent", as
   await button(page, "Edit profile").click();
   await button(page, "Customize").click();
   await picker.getByRole("tab", { name: "Hair" }).click();
-  await expect(picker.getByRole("radio", { name: "Side braid" })).toBeChecked();
-  await expect(picker.getByRole("radio", { name: "Purple" })).toBeChecked();
+  await expect(picker.getByRole("radio", { name: "Curly bob" })).toBeChecked();
+  await expect(picker.getByRole("radio", { name: "Soft black" })).toBeChecked();
   await picker.getByRole("tab", { name: "Features" }).click();
   await expect(picker.getByRole("radio", { name: "One raised" })).toBeChecked();
   await picker.getByRole("tab", { name: "Extras" }).click();
-  await expect(picker.getByRole("radio", { name: "Bow tie" })).toBeChecked();
+  await expect(picker.getByRole("radio", { name: "Slim shades" })).toBeChecked();
+  await expect(picker.getByRole("radio", { name: "Linen blouse" })).toBeChecked();
   const res = await context.request.get(baseURL + "/api/h/" + slug);
   const state = parse(stateSchema, await res.json());
   expect(state).toMatchObject({
@@ -236,11 +238,12 @@ test("customizing a Crayons portrait is optional, reversible and persistent", as
     me: {
       avatar: {
         ...portrait,
-        hair: "sideBraid",
+        hair: "curlyBob",
         beard: "pointed",
-        hairColor: "purple",
+        hairColor: "softBlack",
         brows: "raised",
-        shirt: "bowTie",
+        shirt: "linen",
+        glasses: "slimShades",
       },
     },
   });

@@ -191,13 +191,13 @@ describe("Households", () => {
     const after = {
       ...portrait,
       face: "broad",
-      hair: "sideBraid",
+      hair: "sweptCurls",
       beard: "chops",
       brows: "arched",
       mouth: "braces",
-      shirt: "bowTie",
-      hairColor: "purple",
-      glasses: "round",
+      shirt: "pinstripe",
+      hairColor: "softBlack",
+      glasses: "amber",
     } satisfies Avatar;
     await a.profile("Matt", after);
     await evictDurableObject(exports.Household.getByName(a.slug));
@@ -208,6 +208,8 @@ describe("Households", () => {
       {},
       3,
       { ...portrait, hair: "unknown" },
+      { ...portrait, shirt: "unknown" },
+      { ...portrait, glasses: "unknown" },
       { ...portrait, brows: "unknown" },
       { ...portrait, background: "url(x)" },
       { ...portrait, src: "https://example.test" },
