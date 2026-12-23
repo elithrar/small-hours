@@ -23,7 +23,7 @@
     "@internationalized/date": "3.12.4",
     "@simplewebauthn/browser": "14.2.0",
     "@simplewebauthn/server": "14.2.1",
-    "crayons.css": "https://codeload.github.com/elithrar/crayons.css/tar.gz/c36a1d0b3bb066c98f9e397c5b293b94a12f6fd4",
+    "crayons.css": "https://codeload.github.com/elithrar/crayons.css/tar.gz/8a6bb793911aa51351d20b6336170f024931f7ed",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "valibot": "1.6.0"
