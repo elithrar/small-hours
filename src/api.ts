@@ -5,6 +5,7 @@ import {
   stateSchema,
   type Draft,
   type Edit,
+  type PermissionChange,
   type Profile,
   type Removal,
 } from "../shared/model";
@@ -63,12 +64,20 @@ export async function authenticate(pin: string, slug?: string, confirm?: string)
 }
 
 export async function snapshot(slug: string, end?: string) {
-  const path = "h/" + slug + "?include=profile" + (end ? "&end=" + end : "");
+  const path = "h/" + slug + "?include=household" + (end ? "&end=" + end : "");
   return read(await request(path), stateSchema);
 }
 
 export function profile(slug: string, person: Profile, member: string | undefined) {
   return request("h/" + slug + "/profile", "PUT", person, member ?? "new");
+}
+
+export function setPermission(slug: string, change: PermissionChange, member: string) {
+  return request("h/" + slug + "/permissions", "PUT", change, member);
+}
+
+export function changePin(slug: string, pin: string, confirm: string, member: string) {
+  return request("h/" + slug + "/pin", "PUT", { pin, confirm }, member);
 }
 
 export function save(slug: string, entry: Draft | Edit, member: string) {

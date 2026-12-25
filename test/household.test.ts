@@ -451,4 +451,198 @@ describe("Households", () => {
     const today = clockAt(Date.now(), zone).day;
     expect((await a.log(shift(today, 2))).end).toBe(today);
   });
+
+  it("lists household members, backfills ownership, and lets the owner grant and revoke edit permission", async () => {
+    const a = await owner();
+    const b = new Browser();
+    await (await b.join(a.slug)).text();
+    await b.profile("Nina");
+    const c = new Browser();
+    await (await c.join(a.slug)).text();
+    await c.profile("Dee");
+
+    const household = async (person: Browser) => {
+      const res = await person.request(person.path + "?include=household");
+      expect(res.status, await res.clone().text()).toBe(200);
+      const state = parse(stateSchema, await res.json());
+      if (state.state !== "ready") throw new Error("Expected ready state");
+      return state;
+    };
+
+    // Older include modes must not receive household-only fields.
+    const legacy = await (await a.request(a.path + "?include=profile")).json();
+    expect(legacy).not.toHaveProperty("members");
+    expect((legacy as { me: Record<string, unknown> }).me).not.toHaveProperty("role");
+
+    const draft = event({ note: "Morning feed" });
+    expect((await a.write(draft)).status).toBe(204);
+    const ninaEntry = event({ note: "Nina note" });
+    expect((await b.write(ninaEntry)).status).toBe(204);
+
+    const stateA = await household(a);
+    const stateB = await household(b);
+    const stateC = await household(c);
+    expect(stateA.me.role).toBe("owner");
+    expect(stateB.me.role).toBe("viewer");
+    expect(stateC.me.role).toBe("viewer");
+    expect(stateA.members).toHaveLength(3);
+    expect(stateA.members?.map((m) => [m.name, m.role, m.entries])).toEqual([
+      ["Matt", "owner", 1],
+      ["Nina", "viewer", 1],
+      ["Dee", "viewer", 0],
+    ]);
+    // Other members must not leak private language or passkey flags.
+    for (const member of stateA.members ?? []) {
+      expect(member).not.toHaveProperty("language");
+      expect(member).not.toHaveProperty("passkey");
+    }
+
+    // Owner can edit another member's entry directly.
+    expect(
+      (await a.write({ ...ninaEntry, note: "Owner fixed time", revision: 1 }, "PUT")).status,
+    ).toBe(204);
+    expect((await household(a)).entries.find((e) => e.id === ninaEntry.id)).toMatchObject({
+      author: stateB.me.id,
+      name: "Nina",
+      note: "Owner fixed time",
+      revision: 2,
+    });
+
+    // Non-owners cannot change permissions, and owner cannot demote themselves or edit unknown members.
+    const nonOwner = await b.request(b.path + "/permissions", "PUT", {
+      id: stateC.me.id,
+      role: "editor",
+    });
+    expect(nonOwner.status).toBe(403);
+    expect(await nonOwner.json()).toMatchObject({ code: "ownerOnly" });
+
+    const selfDemote = await a.request(a.path + "/permissions", "PUT", {
+      id: stateA.me.id,
+      role: "viewer",
+    });
+    expect(selfDemote.status).toBe(400);
+    expect(await selfDemote.json()).toMatchObject({ code: "invalidDetails" });
+
+    const unknownMember = await a.request(a.path + "/permissions", "PUT", {
+      id: crypto.randomUUID(),
+      role: "editor",
+    });
+    expect(unknownMember.status).toBe(404);
+    expect(await unknownMember.json()).toMatchObject({ code: "notFound" });
+
+    const staleTab = await a.request(
+      a.path + "/permissions",
+      "PUT",
+      { id: stateB.me.id, role: "editor" },
+      { "X-Expected-Member": stateB.me.id },
+    );
+    expect(staleTab.status).toBe(409);
+    expect(await staleTab.json()).toMatchObject({ code: "profileChanged" });
+
+    // Grant edit permission to Nina.
+    expect(
+      (await a.request(a.path + "/permissions", "PUT", { id: stateB.me.id, role: "editor" }))
+        .status,
+    ).toBe(204);
+    await evictDurableObject(exports.Household.getByName(a.slug));
+    expect((await household(b)).me.role).toBe("editor");
+
+    // Editors still cannot change permissions.
+    const editorDenied = await b.request(b.path + "/permissions", "PUT", {
+      id: stateC.me.id,
+      role: "editor",
+    });
+    expect(editorDenied.status).toBe(403);
+    expect(await editorDenied.json()).toMatchObject({ code: "ownerOnly" });
+
+    // Nina can now edit Matt's entry, including idempotent retry, keeping Matt as author.
+    const edited = { ...draft, note: "Edited by Nina", revision: 1 };
+    expect((await b.write(edited, "PUT")).status).toBe(204);
+    expect((await b.write(edited, "PUT")).status).toBe(204);
+    expect((await household(a)).entries.find((e) => e.id === draft.id)).toMatchObject({
+      author: stateA.me.id,
+      name: "Matt",
+      note: "Edited by Nina",
+      revision: 2,
+    });
+
+    // Revoking edit permission immediately prevents further edits/deletes on others' entries.
+    expect(
+      (await a.request(a.path + "/permissions", "PUT", { id: stateB.me.id, role: "viewer" }))
+        .status,
+    ).toBe(204);
+    const blockedPut = await b.write({ ...draft, note: "Blocked", revision: 2 }, "PUT");
+    expect(blockedPut.status).toBe(403);
+    expect(await blockedPut.json()).toMatchObject({ code: "authorOnly" });
+    const blockedDel = await b.write({ id: draft.id, revision: 2 }, "DELETE");
+    expect(blockedDel.status).toBe(403);
+    expect(await blockedDel.json()).toMatchObject({ code: "authorOnly" });
+
+    // Simulate legacy household without stored owner in KV; first member by rowid is backfilled.
+    const stub = exports.Household.getByName(a.slug);
+    await runInDurableObject(stub, (_, ctx) => {
+      const current = ctx.storage.kv.get<Record<string, unknown>>("settings")!;
+      const { owner: _removed, ...legacySettings } = current;
+      ctx.storage.kv.put("settings", legacySettings);
+    });
+    await evictDurableObject(stub);
+    expect((await household(a)).me.role).toBe("owner");
+    expect((await household(b)).me.role).toBe("viewer");
+  });
+
+  it("lets only the household owner change the PIN with confirmation and invalidates pending unlocks", async () => {
+    const a = await owner();
+    const b = new Browser();
+    await (await b.join(a.slug)).text();
+    await b.profile("Nina");
+    const pending = new Browser();
+    const pendingJoin = await pending.join(a.slug);
+    expect(pendingJoin.status).toBe(200);
+    await pendingJoin.text();
+
+    // Non-owner cannot change PIN.
+    const denied = await b.request(b.path + "/pin", "PUT", { pin: "2468", confirm: "2468" });
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ code: "ownerOnly" });
+
+    // Validation checks confirmation and format.
+    const mismatch = await a.request(a.path + "/pin", "PUT", { pin: "2468", confirm: "1357" });
+    expect(mismatch.status).toBe(400);
+    await mismatch.text();
+    const shortPin = await a.request(a.path + "/pin", "PUT", { pin: "123", confirm: "123" });
+    expect(shortPin.status).toBe(400);
+    await shortPin.text();
+    const stalePin = await a.request(
+      a.path + "/pin",
+      "PUT",
+      { pin: "002468", confirm: "002468" },
+      { "X-Expected-Member": (await b.log()).me.id },
+    );
+    expect(stalePin.status).toBe(409);
+    expect(await stalePin.json()).toMatchObject({ code: "profileChanged" });
+
+    // Owner changes PIN successfully.
+    expect(
+      (await a.request(a.path + "/pin", "PUT", { pin: "002468", confirm: "002468" })).status,
+    ).toBe(204);
+    await evictDurableObject(exports.Household.getByName(a.slug));
+
+    // Pending unprofiled session from old PIN is invalidated; signed-in members stay active.
+    const expiredPending = await pending.request(a.path + "/profile", "PUT", {
+      name: "Late",
+      avatar: portrait,
+    });
+    expect(expiredPending.status).toBe(401);
+    await expiredPending.text();
+    expect((await a.log()).me.name).toBe("Matt");
+    expect((await b.log()).me.name).toBe("Nina");
+
+    // Old PIN is rejected; new PIN unlocks.
+    const oldTry = await new Browser().join(a.slug, pin);
+    expect(oldTry.status).toBe(401);
+    await oldTry.text();
+    const newTry = await new Browser().join(a.slug, "002468");
+    expect(newTry.status).toBe(200);
+    await newTry.text();
+  });
 });

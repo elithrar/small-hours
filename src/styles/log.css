@@ -3,7 +3,8 @@
   padding-block: clamp(0.7rem, 3vw, 2.1rem) max(2rem, 5svh);
 }
 .journal .cr-separator,
-.household .cr-separator {
+.household .cr-separator,
+.entry-card .cr-separator {
   height: 0.64rem;
   opacity: 0.48;
   background: var(--cr-muted);
@@ -305,7 +306,8 @@
   margin-top: 0.13rem;
   font-size: 1.18rem;
 }
-.entry .edit-entry.cr-button[data-variant] {
+.entry .edit-entry.cr-button[data-variant],
+.entry .view-entry.cr-button[data-variant] {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -316,6 +318,9 @@
   color: var(--cr-muted);
   rotate: none;
   scale: none;
+}
+.entry .view-entry:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--cr-fill) 18%, transparent);
 }
 .edit-entry.cr-button > .cr-icon {
   position: absolute;

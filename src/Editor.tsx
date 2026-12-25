@@ -13,7 +13,7 @@ import { FIRST_DAY, clockAt, instant } from "../shared/date";
 import { NOTE_LIMIT, type Draft, type Entry, type Logbook } from "../shared/model";
 import { useI18n, type ErrorKey } from "./i18n";
 import { reason, remove, save } from "./api";
-import { Doodle, type Kind } from "./components/Art";
+import { Doodle, Portrait, type Kind } from "./components/Art";
 import { ErrorMessage } from "./components/Feedback";
 import { Sheet } from "./components/Sheet";
 import { TimeWheel } from "./components/TimeWheel";
@@ -120,6 +120,12 @@ export function Editor({ slug, log, target, close, done }: Props) {
           void submit();
         }}
       >
+        {existing && existing.author !== log.me.id && (
+          <div className="editor-author">
+            <Portrait avatar={existing.avatar} />
+            <Text dir="auto">{t.loggedBy(existing.name)}</Text>
+          </div>
+        )}
         <div className="event-toggles">
           <div className="activity">
             <Button

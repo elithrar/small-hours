@@ -18,15 +18,18 @@ export function Timeline({
   entries,
   log,
   edit,
+  view,
 }: {
   entries: Entry[];
   log: Logbook;
   edit: (entry: Entry) => void;
+  view: (entry: Entry) => void;
 }) {
   const { t, time } = useI18n();
   const timeLabel = time(log.zone);
   const feeds = { feed: "", breast: t.breast, formula: t.formula, both: t.bothFeeds };
   const changes = { change: "", wet: t.wet, poop: t.poop, both: t.bothChanges };
+  const canEditAll = log.me.role === "owner" || log.me.role === "editor";
   return (
     <ol className="timeline" aria-label={t.dailyEntries}>
       {entries.map((entry) => {
@@ -36,6 +39,7 @@ export function Timeline({
           .filter(Boolean)
           .join(" · ");
         const stamp = timeLabel(at);
+        const editable = canEditAll || entry.author === log.me.id;
         return (
           <li className="entry" key={entry.id}>
             <div className="stamp">
@@ -59,7 +63,7 @@ export function Timeline({
                 </Text>
               )}
             </div>
-            {entry.author === log.me.id && (
+            {editable ? (
               <Button
                 variant="ghost"
                 className="edit-entry"
@@ -68,6 +72,13 @@ export function Timeline({
               >
                 <Icon name="pencil" />
               </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                className="view-entry"
+                aria-label={t.viewAt(title, stamp)}
+                onClick={() => view(entry)}
+              />
             )}
           </li>
         );

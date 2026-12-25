@@ -1,12 +1,14 @@
 import { is } from "valibot";
 import { isDay } from "../shared/date";
 import {
+  changePinSchema,
   createSchema,
   deleteSchema,
   draftSchema,
   editSchema,
   idSchema,
   memberIdSchema,
+  permissionSchema,
   profileSchema,
   slugPattern,
   unlockSchema,
@@ -167,11 +169,25 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const response = await home.verify(key, body, url.origin);
     return body.action === "resume" ? signedIn(response) : response;
   }
+  if (action === "permissions" && method === "PUT") {
+    const body = await readBody(request, permissionSchema);
+    if (body instanceof Response) return body;
+    return home.setPermission(key, body, expected);
+  }
+  if (action === "pin" && method === "PUT") {
+    if (!(await withinLimit(env, request, slug))) return slowDown();
+    const body = await readBody(request, changePinSchema);
+    if (body instanceof Response) return body;
+    return home.changePin(key, body.pin, expected);
+  }
   if (!action && method === "GET") {
     const end = url.searchParams.get("end");
     if (end !== null && !isDay(end)) return problem(400, "invalidDay");
+    const include = url.searchParams.get("include");
     const viewer =
-      url.searchParams.get("include") === "profile" ? { device: await device() } : undefined;
+      include === "profile" || include === "household"
+        ? { device: await device(), household: include === "household" }
+        : undefined;
     const response = await home.snapshot(key, end, viewer);
     const headers = new Headers(response.headers);
     const refresh = headers.has("X-Renew");

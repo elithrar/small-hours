@@ -8,19 +8,32 @@ import {
   type Draft,
   type Edit,
   type Entry,
+  type HouseholdMember,
   type Logbook,
+  type PermissionChange,
   type Profile,
   type Removal,
+  type Role,
 } from "../shared/model";
 import { DAY_MS, pinHash, PROFILE_MINUTES, SESSION_DAYS } from "./auth";
 import type { Challenge, Proof } from "../shared/passkey";
 import { challenge, passkeyTables, protectedProfile, verifyPasskey } from "./passkeys";
 import { json, locked, problem } from "./http";
 
-type Settings = { zone: string; salt: Uint8Array<ArrayBuffer>; hash: ArrayBuffer };
+type Settings = {
+  zone: string;
+  salt: Uint8Array<ArrayBuffer>;
+  hash: ArrayBuffer;
+  owner?: string;
+};
 type Session = { member: string | null; expires: number };
 
 type StoredMember = { id: string; name: string; avatar: string };
+type StoredHouseholdMember = StoredMember & {
+  isEditor: number;
+  entries: number;
+  lastAt: number | null;
+};
 type Stored<T> = Omit<T, "avatar"> & { avatar: string };
 
 function withPortrait<T extends { avatar: string }>(row: T) {
@@ -31,6 +44,9 @@ function withPortrait<T extends { avatar: string }>(row: T) {
 const schema = `
   CREATE TABLE IF NOT EXISTS members (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS editors (
+    member TEXT PRIMARY KEY REFERENCES members(id)
   );
   CREATE TABLE IF NOT EXISTS sessions (
     key TEXT PRIMARY KEY, member TEXT REFERENCES members(id), expires INTEGER NOT NULL
@@ -45,7 +61,12 @@ const schema = `
     at INTEGER NOT NULL, day TEXT NOT NULL, feed TEXT, change TEXT, note TEXT NOT NULL,
     revision INTEGER NOT NULL DEFAULT 1
   );
+  CREATE TABLE IF NOT EXISTS entry_edits (
+    entry TEXT PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
+    editor TEXT NOT NULL REFERENCES members(id)
+  );
   CREATE INDEX IF NOT EXISTS on_day ON entries(day, at);
+  CREATE INDEX IF NOT EXISTS by_author ON entries(author, at);
   CREATE INDEX IF NOT EXISTS feeds ON entries(at) WHERE feed IS NOT NULL;
   CREATE INDEX IF NOT EXISTS changes ON entries(at) WHERE change IS NOT NULL;
 `;
@@ -123,22 +144,92 @@ export class Household extends DurableObject<Env> {
     );
   }
 
+  private ownerId(): string | undefined {
+    const settings = this.settings;
+    if (!settings) return undefined;
+    if (settings.owner) return settings.owner;
+    // Backfill households created before explicit ownership existed.
+    const first = this.sql
+      .exec<{ id: string }>("SELECT id FROM members ORDER BY rowid ASC LIMIT 1")
+      .toArray()[0]?.id;
+    if (first) this.ctx.storage.kv.put("settings", { ...settings, owner: first });
+    return first;
+  }
+
+  private roleOf(member: string): Role {
+    if (member === this.ownerId()) return "owner";
+    const editor =
+      this.sql.exec("SELECT 1 FROM editors WHERE member = ?", member).toArray().length > 0;
+    return editor ? "editor" : "viewer";
+  }
+
+  private canEditAny(member: string) {
+    const role = this.roleOf(member);
+    return role === "owner" || role === "editor";
+  }
+
   profile(key: string, profile: Profile, expected?: string) {
     const session = this.writer(key, expected);
     if (session instanceof Response) return session;
     if (!session) return locked();
     const member = session.member ?? crypto.randomUUID();
-    this.sql.exec(
-      "INSERT INTO members (id, name, avatar) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar",
-      member,
-      profile.name,
-      JSON.stringify(profile.avatar),
-    );
-    // Older clients omit the preference. A rename must not reset it.
-    if (profile.language !== undefined)
-      this.ctx.storage.kv.put("language:" + member, profile.language);
-    this.renew(key, member);
-    if (session.member) this.notify();
+    this.ctx.storage.transactionSync(() => {
+      const isFirst = !this.ownerId();
+      this.sql.exec(
+        "INSERT INTO members (id, name, avatar) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar",
+        member,
+        profile.name,
+        JSON.stringify(profile.avatar),
+      );
+      if (isFirst && this.settings) {
+        this.ctx.storage.kv.put("settings", { ...this.settings, owner: member });
+      }
+      // Older clients omit the preference. A rename must not reset it.
+      if (profile.language !== undefined)
+        this.ctx.storage.kv.put("language:" + member, profile.language);
+      this.renew(key, member);
+    });
+    this.notify();
+    return new Response(null, { status: 204 });
+  }
+
+  setPermission(key: string, change: PermissionChange, expected?: string) {
+    const session = this.writer(key, expected);
+    if (session instanceof Response) return session;
+    if (!session?.member || !this.settings) return locked();
+    const owner = this.ownerId();
+    if (session.member !== owner) return problem(403, "ownerOnly");
+    if (change.id === owner) return problem(400, "invalidDetails");
+    const exists =
+      this.sql.exec("SELECT 1 FROM members WHERE id = ?", change.id).toArray().length > 0;
+    if (!exists) return problem(404, "notFound");
+    if (change.role === "editor") {
+      this.sql.exec("INSERT OR IGNORE INTO editors (member) VALUES (?)", change.id);
+    } else {
+      this.sql.exec("DELETE FROM editors WHERE member = ?", change.id);
+    }
+    this.notify();
+    return new Response(null, { status: 204 });
+  }
+
+  async changePin(key: string, pin: string, expected?: string) {
+    const session = this.writer(key, expected);
+    if (session instanceof Response) return session;
+    if (!session?.member || !this.settings) return locked();
+    if (session.member !== this.ownerId()) return problem(403, "ownerOnly");
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const hash = await pinHash(pin, salt);
+    // Re-check after awaiting PBKDF2 in case the session signed out.
+    const after = this.writer(key, expected);
+    if (after instanceof Response) return after;
+    if (!after?.member || !this.settings) return locked();
+    if (after.member !== this.ownerId()) return problem(403, "ownerOnly");
+    this.ctx.storage.transactionSync(() => {
+      const current = this.settings;
+      if (!current) return;
+      this.ctx.storage.kv.put("settings", { ...current, salt, hash });
+      this.sql.exec("DELETE FROM sessions WHERE member IS NULL");
+    });
     return new Response(null, { status: 204 });
   }
 
@@ -234,7 +325,11 @@ export class Household extends DurableObject<Env> {
     };
   }
 
-  snapshot(key: string, requested: string | null, viewer?: { device: string | null }) {
+  snapshot(
+    key: string,
+    requested: string | null,
+    viewer?: { device: string | null; household?: boolean },
+  ) {
     const settings = this.settings;
     const session = this.session(key);
     if (!settings || !session) return locked();
@@ -262,7 +357,8 @@ export class Household extends DurableObject<Env> {
     );
     const entries = this.sql
       .exec<Stored<Entry>>(
-        `SELECT e.*, m.name, m.avatar FROM entries AS e JOIN members AS m ON e.author = m.id
+        `SELECT e.id, e.author, e.at, e.day, e.feed, e.change, e.note, e.revision, m.name, m.avatar
+        FROM entries AS e JOIN members AS m ON e.author = m.id
         WHERE e.day BETWEEN ? AND ? ORDER BY e.at DESC, e.rowid DESC`,
         shift(end, -6),
         end,
@@ -275,15 +371,37 @@ export class Household extends DurableObject<Env> {
               (SELECT MAX(at) FROM entries WHERE change IS NOT NULL) AS lastChange`,
       )
       .one();
-    // Older Home Screen builds validate the original snapshot strictly.
+    // Older Home Screen builds validate earlier snapshots strictly.
     if (viewer) Object.assign(me, this.preferences(session.member));
+    let members: HouseholdMember[] | undefined;
+    if (viewer?.household) {
+      const owner = this.ownerId();
+      Object.assign(me, { role: this.roleOf(session.member) });
+      members = this.sql
+        .exec<StoredHouseholdMember>(
+          `SELECT m.id, m.name, m.avatar,
+                  CASE WHEN ed.member IS NOT NULL THEN 1 ELSE 0 END AS isEditor,
+                  COUNT(e.id) AS entries,
+                  MAX(e.at) AS lastAt
+           FROM members AS m
+           LEFT JOIN editors AS ed ON ed.member = m.id
+           LEFT JOIN entries AS e ON e.author = m.id
+           GROUP BY m.id
+           ORDER BY CASE WHEN m.id = ? THEN 0 WHEN ed.member IS NOT NULL THEN 1 ELSE 2 END, m.rowid ASC`,
+          owner ?? "",
+        )
+        .toArray()
+        .map(({ isEditor, ...row }) => ({
+          ...withPortrait(row),
+          role: row.id === owner ? "owner" : isEditor ? "editor" : "viewer",
+        }));
+    }
     const refresh = session.expires < Date.now() + (SESSION_DAYS - 1) * DAY_MS;
     if (refresh) this.renew(key, session.member);
-    return json(
-      { state: "ready", me, zone, today, end, entries, ...latest } satisfies Logbook,
-      200,
-      refresh ? { "X-Renew": "1" } : {},
-    );
+    const body: Logbook = members
+      ? { state: "ready", me, zone, today, end, entries, ...latest, members }
+      : { state: "ready", me, zone, today, end, entries, ...latest };
+    return json(body, 200, refresh ? { "X-Renew": "1" } : {});
   }
 
   private canEdit(id: string, revision: number, member: string) {
@@ -294,25 +412,21 @@ export class Household extends DurableObject<Env> {
       )
       .toArray()[0];
     if (!row) return problem(404, "removed");
-    if (row.author !== member) return problem(403, "authorOnly");
+    if (row.author !== member && !this.canEditAny(member)) return problem(403, "authorOnly");
     if (row.revision !== revision) return problem(409, "stale");
   }
 
   // A phone may lose the response after the write committed. Only acknowledge
-  // a retry when this same author saved the exact result at the expected revision.
-  private saved(author: string, draft: Draft, revision: number) {
+  // a retry when this same member saved the exact result at the expected revision.
+  private saved(actor: string, draft: Draft, revision: number) {
+    const sql =
+      revision === 1
+        ? "SELECT 1 FROM entries WHERE id = ? AND author = ? AND revision = ? AND at = ? AND feed IS ? AND change IS ? AND note = ?"
+        : `SELECT 1 FROM entries AS e LEFT JOIN entry_edits AS ee ON ee.entry = e.id
+           WHERE e.id = ? AND COALESCE(ee.editor, e.author) = ? AND e.revision = ? AND e.at = ? AND e.feed IS ? AND e.change IS ? AND e.note = ?`;
     return (
       this.sql
-        .exec(
-          "SELECT 1 FROM entries WHERE id = ? AND author = ? AND revision = ? AND at = ? AND feed IS ? AND change IS ? AND note = ?",
-          draft.id,
-          author,
-          revision,
-          draft.at,
-          draft.feed,
-          draft.change,
-          draft.note,
-        )
+        .exec(sql, draft.id, actor, revision, draft.at, draft.feed, draft.change, draft.note)
         .toArray().length > 0
     );
   }
@@ -335,15 +449,22 @@ export class Household extends DurableObject<Env> {
           return new Response(null, { status: 204 });
         return denied;
       }
-      this.sql.exec(
-        "UPDATE entries SET at = ?, day = ?, feed = ?, change = ?, note = ?, revision = revision + 1 WHERE id = ?",
-        at,
-        day,
-        feed,
-        change,
-        note,
-        id,
-      );
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(
+          "UPDATE entries SET at = ?, day = ?, feed = ?, change = ?, note = ?, revision = revision + 1 WHERE id = ?",
+          at,
+          day,
+          feed,
+          change,
+          note,
+          id,
+        );
+        this.sql.exec(
+          "INSERT OR REPLACE INTO entry_edits (entry, editor) VALUES (?, ?)",
+          id,
+          author,
+        );
+      });
     } else {
       // The sheet keeps its UUID on retry if the acknowledgement was lost.
       const inserted = this.sql.exec(
@@ -372,7 +493,10 @@ export class Household extends DurableObject<Env> {
     if (!author) return locked();
     const denied = this.canEdit(id, revision, author);
     if (denied) return denied;
-    this.sql.exec("DELETE FROM entries WHERE id = ?", id);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM entry_edits WHERE entry = ?", id);
+      this.sql.exec("DELETE FROM entries WHERE id = ?", id);
+    });
     this.notify();
     return new Response(null, { status: 204 });
   }

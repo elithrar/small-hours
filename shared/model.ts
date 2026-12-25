@@ -16,6 +16,8 @@ export const revisionSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1))
 export const languageSchema = v.picklist(["en", "es", "fr", "ru"]);
 export type Language = v.InferOutput<typeof languageSchema>;
 export const defaultLanguage: Language = "en";
+export const roleSchema = v.picklist(["owner", "editor", "viewer"]);
+export type Role = v.InferOutput<typeof roleSchema>;
 
 const identity = {
   name: v.pipe(
@@ -30,6 +32,10 @@ const identity = {
 export const profileSchema = v.strictObject({ ...identity, language: v.optional(languageSchema) });
 export const createSchema = v.pipe(
   v.strictObject({ pin: pinSchema, confirm: pinSchema, zone: zoneSchema }),
+  v.check(({ pin, confirm }) => pin === confirm),
+);
+export const changePinSchema = v.pipe(
+  v.strictObject({ pin: pinSchema, confirm: pinSchema }),
   v.check(({ pin, confirm }) => pin === confirm),
 );
 export const unlockSchema = v.strictObject({ pin: pinSchema });
@@ -58,10 +64,22 @@ export const editSchema = v.pipe(
 export const deleteSchema = v.strictObject({ id: idSchema, revision: revisionSchema });
 
 export const memberIdSchema = v.strictObject({ id: idSchema });
+export const permissionSchema = v.strictObject({
+  id: idSchema,
+  role: v.picklist(["editor", "viewer"]),
+});
 const memberSchema = v.strictObject({
   ...profileSchema.entries,
   id: idSchema,
   passkey: v.optional(v.boolean()),
+  role: v.optional(roleSchema),
+});
+const householdMemberSchema = v.strictObject({
+  id: idSchema,
+  ...identity,
+  role: roleSchema,
+  entries: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+  lastAt: v.nullable(timestamp),
 });
 const entrySchema = v.strictObject({
   ...eventFields,
@@ -86,6 +104,7 @@ export const stateSchema = v.variant("state", [
     entries: v.array(entrySchema),
     lastFeed: v.nullable(timestamp),
     lastChange: v.nullable(timestamp),
+    members: v.optional(v.array(householdMemberSchema)),
   }),
 ]);
 export const errorSchema = v.object({
@@ -96,8 +115,10 @@ export const errorSchema = v.object({
 export type Profile = v.InferOutput<typeof profileSchema>;
 export type Draft = v.InferOutput<typeof draft>;
 export type Entry = v.InferOutput<typeof entrySchema>;
+export type HouseholdMember = v.InferOutput<typeof householdMemberSchema>;
 export type HouseholdState = v.InferOutput<typeof stateSchema>;
 export type Setup = Extract<HouseholdState, { state: "profile" }>;
 export type Logbook = Extract<HouseholdState, { state: "ready" }>;
 export type Edit = v.InferOutput<typeof editSchema>;
 export type Removal = v.InferOutput<typeof deleteSchema>;
+export type PermissionChange = v.InferOutput<typeof permissionSchema>;

@@ -13,6 +13,7 @@ import { FIRST_DAY, clockAt, shift } from "../shared/date";
 import type { Entry, Logbook } from "../shared/model";
 import { useI18n, type ErrorKey } from "./i18n";
 import { Dawn, Doodle, kinds, Portrait, Wordmark, type Kind } from "./components/Art";
+import { EntryCard } from "./components/EntryCard";
 import { HouseholdSheet } from "./components/HouseholdSheet";
 import { Tally, Timeline } from "./components/Timeline";
 import { Week } from "./components/Week";
@@ -22,7 +23,7 @@ type Props = {
   slug: string;
   log: Logbook;
   go: (day?: string) => void;
-  refresh: () => void;
+  refresh: () => Promise<void> | void;
   error: ErrorKey | "";
   signedOut: (remember: boolean) => void;
 };
@@ -32,8 +33,10 @@ export function Journal({ slug, log, go, refresh, error, signedOut }: Props) {
   const [mode, setMode] = useState<"day" | "week">("day");
   const [account, setAccount] = useState(false);
   const [editor, setEditor] = useState<Entry | Kind>();
+  const [viewingId, setViewingId] = useState<string>();
   const [now, setNow] = useState(Date.now);
   const [online, setOnline] = useState(navigator.onLine);
+  const viewing = viewingId ? log.entries.find((entry) => entry.id === viewingId) : undefined;
   const week = mode === "week";
   const current = log.end === log.today;
   const start = shift(log.end, -6);
@@ -183,7 +186,12 @@ export function Journal({ slug, log, go, refresh, error, signedOut }: Props) {
             {entries.length > 0 ? (
               <>
                 <Tally entries={entries} />
-                <Timeline log={log} entries={entries} edit={setEditor} />
+                <Timeline
+                  log={log}
+                  entries={entries}
+                  edit={setEditor}
+                  view={(entry) => setViewingId(entry.id)}
+                />
               </>
             ) : (
               <div className="empty">
@@ -213,10 +221,12 @@ export function Journal({ slug, log, go, refresh, error, signedOut }: Props) {
           }}
         />
       )}
+      {viewing && <EntryCard log={log} entry={viewing} close={() => setViewingId(undefined)} />}
       {account && (
         <HouseholdSheet
           slug={slug}
           log={log}
+          now={now}
           close={() => setAccount(false)}
           refresh={refresh}
           signedOut={signedOut}

@@ -971,3 +971,127 @@ test("a connection drop keeps the draft and catches up on return", async ({
   await button(page, "Done").click();
   await expect(page.getByRole("listitem")).toHaveCount(2);
 });
+
+test("household members, owner edit permissions, and compact view-only cards", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  await page.goto("/h/" + slug);
+  await button(page, "Feed").click();
+  await button(page, "Breast").click();
+  await page.getByRole("textbox").fill("Slept peacefully");
+  await button(page, "Done").click();
+  await expect(page.getByRole("listitem")).toContainText("Slept peacefully");
+
+  const other = await browser.newContext({
+    baseURL,
+    viewport: { width: 320, height: 568 },
+    timezoneId: zone,
+  });
+  try {
+    const guest = await other.newPage();
+    await guest.goto("/h/" + slug);
+    await unlock(guest);
+    await name(guest, "Nina");
+
+    // Viewer taps another person's timeline row -> compact view-only entry card.
+    await expect(button(guest, /Edit Feed/)).toHaveCount(0);
+    await button(guest, /View Feed/).click();
+    const entryDialog = guest.getByRole("dialog");
+    await expect(entryDialog).toContainText("Matt");
+    await expect(entryDialog).toContainText("Owner");
+    await expect(entryDialog).toContainText("Breast");
+    await expect(entryDialog).toContainText("Slept peacefully");
+    await expect(entryDialog.getByRole("button", { name: "Delete entry" })).toHaveCount(0);
+    await audit(guest);
+    await button(guest, "Close").click();
+
+    // Viewer opens Household -> sees members list, no Change PIN, and taps Matt for view-only member card.
+    await button(guest, "Household and profile, Nina").click();
+    await expect(guest.getByRole("dialog")).toContainText("Members");
+    await expect(guest.getByRole("dialog")).toContainText("Matt");
+    await expect(guest.getByRole("dialog")).toContainText("Nina");
+    await expect(button(guest, "Change PIN")).toHaveCount(0);
+    await expect(guest.getByRole("switch")).toHaveCount(0);
+    await button(guest, "View Matt").click();
+    await expect(guest.getByRole("dialog")).toContainText("Matt");
+    await expect(guest.getByRole("dialog")).toContainText("Owner");
+    await expect(guest.getByRole("dialog")).toContainText("1 entry");
+    await audit(guest);
+    await button(guest, "Back").click();
+    await button(guest, "Close").click();
+
+    // Owner opens Household -> sees members, views Nina's compact card, then grants edit permission.
+    await button(page, "Household and profile, Matt").click();
+    await expect(page.getByRole("dialog")).toContainText("Nina");
+    await audit(page);
+    await button(page, "View Nina").click();
+    await expect(page.getByRole("dialog")).toContainText("Nina");
+    await expect(page.getByRole("dialog")).toContainText("View only");
+    await expect(page.getByRole("dialog")).toContainText("No entries logged yet");
+    await audit(page);
+    await button(page, "Back").click();
+
+    const toggle = page.getByRole("switch", { name: "Allow Nina to edit entries" });
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+
+    // Nina receives live permission upgrade and can edit Matt's existing entry.
+    await expect(button(guest, /Edit Feed/)).toBeVisible();
+    await button(guest, /Edit Feed/).click();
+    await expect(guest.getByRole("dialog")).toContainText("Logged by Matt");
+    await guest.getByRole("textbox").fill("Updated by Nina");
+    await button(guest, "Done").click();
+    await expect(guest.getByRole("listitem")).toContainText("Updated by Nina");
+    await expect(guest.getByRole("listitem")).toContainText("Matt");
+    await expect(page.locator(".timeline")).toContainText("Updated by Nina");
+
+    // Owner revokes edit permission -> Nina returns to view-only on Matt's entry.
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(button(guest, /Edit Feed/)).toHaveCount(0);
+    await expect(button(guest, /View Feed/)).toBeVisible();
+  } finally {
+    await other.close();
+  }
+});
+
+test("owner can change the household PIN with confirmation", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+}) => {
+  const slug = await create(context, baseURL!);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/h/" + slug);
+  await button(page, "Household and profile, Matt").click();
+  await button(page, "Change PIN").click();
+  await expect(page.getByRole("dialog", { name: "New household PIN" })).toBeVisible();
+  await keypad(page, "2468");
+  await button(page, "Continue").click();
+  await expect(page.getByRole("dialog", { name: "Confirm new PIN" })).toBeVisible();
+  await audit(page);
+  await keypad(page, "9999");
+  await button(page, "Change PIN").click();
+  await expect(page.getByRole("alert")).toContainText("don’t match");
+  await keypad(page, "2468");
+  await button(page, "Change PIN").click();
+  await expect(page.getByRole("status").filter({ hasText: "Household PIN updated" })).toBeVisible();
+
+  const fresh = await browser.newContext({ baseURL });
+  try {
+    const newcomer = await fresh.newPage();
+    await newcomer.goto("/h/" + slug);
+    await unlock(newcomer, pin);
+    await expect(newcomer.getByRole("alert")).toContainText("PIN");
+    await unlock(newcomer, "2468");
+    await expect(newcomer.getByLabel("Your name")).toBeVisible();
+  } finally {
+    await fresh.close();
+  }
+});
